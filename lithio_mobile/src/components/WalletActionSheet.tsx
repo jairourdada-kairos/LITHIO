@@ -239,7 +239,7 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
                       accessibilityState={{ selected }}
                     >
                       <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                        {method === 'diamantes' ? 'Con diamantes' : 'Por Pago Móvil'}
+                        {method === 'diamantes' ? 'Con iones Li⁺' : 'Por Pago Móvil'}
                       </Text>
                     </Pressable>
                   );

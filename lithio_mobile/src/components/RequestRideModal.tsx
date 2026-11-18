@@ -13,7 +13,7 @@ type PaymentChoice = PaymentMethod | 'binance_pay';
 
 // Orden fijo de los métodos: Iones, Efectivo, Pago Móvil y Binance Pay.
 const PAYMENT_OPTIONS: { key: PaymentChoice; label: string; icon: string; sub: string }[] = [
-  { key: 'diamantes', label: 'Diamantes', icon: 'Li⁺', sub: '' },
+  { key: 'diamantes', label: 'Iones Li⁺', icon: 'Li⁺', sub: '' },
   { key: 'efectivo', label: 'Efectivo', icon: '💵', sub: 'Al conductor' },
   { key: 'pago_movil', label: 'Pago Móvil', icon: '📲', sub: 'Al conductor' },
   { key: 'binance_pay', label: 'Binance Pay', icon: '🔶', sub: 'Recarga Li⁺' },

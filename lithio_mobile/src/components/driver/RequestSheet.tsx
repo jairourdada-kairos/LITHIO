@@ -23,7 +23,7 @@ const RESPONSE_SECONDS = 25;
 const PAYMENT_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
   pago_movil: 'Pago Móvil',
-  diamantes: 'Diamantes',
+  diamantes: 'Iones Li⁺',
 };
 
 interface Props {

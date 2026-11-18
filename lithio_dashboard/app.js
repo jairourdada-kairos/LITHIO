@@ -426,7 +426,7 @@ function renderApprovals() {
         : (item.kind === 'recarga' || item.kind === 'donacion_pm' ? '<p class="empty-note">Sin captura del pago todavía.</p>' : '')}
       <p>${escapeHtml(new Date(item.created_at).toLocaleString('es-VE'))}</p>
       <div class="action-group">
-        <button type="button" class="small-btn" data-action="wallet-approve" data-id="${Number(item.id)}">${item.kind === 'recarga' ? 'Acreditar diamantes' : 'Aprobar'}</button>
+        <button type="button" class="small-btn" data-action="wallet-approve" data-id="${Number(item.id)}">${item.kind === 'recarga' ? 'Acreditar iones' : 'Aprobar'}</button>
         <button type="button" class="small-btn danger" data-action="wallet-reject" data-id="${Number(item.id)}">Rechazar</button>
       </div>
     </div>`).join('') : emptyNote('No hay movimientos esperando revisión.');
@@ -619,7 +619,7 @@ function buildForm(type, payload) {
       <input type="hidden" name="type" value="credit">
       <p class="empty-note">Para un Pago Móvil que recibiste sin solicitud en la app. El código Li-XXXX está en el perfil de la persona.</p>
       <label>Código de la persona<input name="friend_code" required minlength="4" maxlength="12" placeholder="Li-AB12"></label>
-      <label>Diamantes (◆ = USD)<input type="number" step="0.01" min="0.01" max="500" name="amount" required></label>
+      <label>Iones Li⁺ (1 Li⁺ = 1 USD)<input type="number" step="0.01" min="0.01" max="500" name="amount" required></label>
       <label>Nota (la verá en su billetera)<input name="note" maxlength="120" placeholder="Pago Móvil del lunes, ref. 123456"></label>
       <button type="submit" class="primary-btn">Acreditar</button>
     `;
@@ -632,7 +632,7 @@ function buildForm(type, payload) {
       ${payload ? `<input type="hidden" name="entity_id" value="${Number(payload.id)}">` : ''}
       <label>Servicio<input name="title" value="${escapeHtml(data.title)}" required minlength="3"></label>
       <label>Descripción<textarea name="description">${escapeHtml(data.description || '')}</textarea></label>
-      <label>Precio en diamantes (◆ = USD)<input type="number" step="0.5" min="0.5" name="cost" value="${Number(data.cost)}"></label>
+      <label>Precio en iones Li⁺ (1 Li⁺ = 1 USD)<input type="number" step="0.5" min="0.5" name="cost" value="${Number(data.cost)}"></label>
       <label>Visible en la app
         <select name="is_active">
           <option value="true" ${data.is_active ? 'selected' : ''}>Sí</option>
@@ -847,7 +847,7 @@ function bindEvents() {
       })
       .catch(showError);
   });
-  document.getElementById('credit-btn').addEventListener('click', () => openModal('Acreditar diamantes', 'credit'));
+  document.getElementById('credit-btn').addEventListener('click', () => openModal('Acreditar iones Li⁺', 'credit'));
   document.getElementById('set-bcv-btn').addEventListener('click', () => {
     const value = prompt('Tasa BCV de hoy (Bs por dólar):', state.bcv ? String(state.bcv.rate) : '');
     const rate = Number(String(value || '').replace(',', '.'));
