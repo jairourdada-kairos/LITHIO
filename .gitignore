@@ -58,3 +58,6 @@ lithio_descarga/apk.json
 # Herramientas locales de asistentes y videos pesados (no van al repositorio)
 .claude/skills/
 docs/video/
+
+# Presentación publicada en /descargar/presentacion (videos pesados: no van a git)
+lithio_descarga/presentacion/

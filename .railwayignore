@@ -13,3 +13,6 @@ lithio_backend/media/
 lithio_backend/evidence/
 # Videos y documentos de la ponencia: no van al servidor
 docs/
+# La presentación sí va al servidor (el .gitignore la excluye de git)
+!lithio_descarga/presentacion/
+!lithio_descarga/presentacion/**
