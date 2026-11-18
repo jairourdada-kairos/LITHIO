@@ -11,3 +11,5 @@ lithio_mobile/*
 **/*.db
 lithio_backend/media/
 lithio_backend/evidence/
+# Videos y documentos de la ponencia: no van al servidor
+docs/
