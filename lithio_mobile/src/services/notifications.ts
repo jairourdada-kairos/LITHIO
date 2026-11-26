@@ -22,12 +22,17 @@ export const pushSupported = isInstalledApp && Device.isDevice;
 
 if (pushSupported) {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: false,
-      shouldShowList: true,
-      shouldPlaySound: false,
-      shouldSetBadge: false,
-    }),
+    // Con la app abierta, la app ya muestra sus avisos; solo una solicitud de viaje
+    // salta también como notificación con sonido, para que el conductor no la pierda.
+    handleNotification: async (notification) => {
+      const urgent = notification.request.content.data?.type === 'NEW_RIDE_REQUEST';
+      return {
+        shouldShowBanner: urgent,
+        shouldShowList: true,
+        shouldPlaySound: urgent,
+        shouldSetBadge: false,
+      };
+    },
   });
 }
 

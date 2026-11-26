@@ -48,6 +48,14 @@ export const hapticSelect = () => (android ? buzz(18) : quiet(haptics?.selection
 export const hapticTap = () =>
   android ? buzz(28) : quiet(haptics?.impactAsync(haptics.ImpactFeedbackStyle.Light));
 
+/** Llegó una solicitud de viaje con la app abierta: vibración larga para que el conductor la note. */
+export const hapticAlert = () =>
+  Platform.OS === 'web'
+    ? undefined
+    : android || !haptics
+      ? buzz([0, 400, 200, 400, 200, 400])
+      : quiet(haptics.notificationAsync(haptics.NotificationFeedbackType.Warning));
+
 /** Algo salió bien (compra hecha, viaje aceptado o completado). */
 export const hapticSuccess = () =>
   android

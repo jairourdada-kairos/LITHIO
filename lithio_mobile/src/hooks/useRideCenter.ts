@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiService } from '../services/api';
+import { hapticAlert } from '../services/haptics';
 import { wsService, WSMessage } from '../services/websocket';
 import type { SessionRole } from '../services/session';
 import type { Ride, RideStatus } from '../types';
@@ -95,6 +96,7 @@ export function useRideCenter(userId: number, role: SessionRole) {
     const offMessages = wsService.subscribe((msg: WSMessage) => {
       if (msg.type === 'NEW_RIDE_REQUEST' && role === 'conductor' && msg.ride) {
         setRequests((prev) => (prev.some((r) => r.id === msg.ride.id) ? prev : [msg.ride, ...prev]));
+        hapticAlert();
         setNotice({
           title: 'Nueva solicitud',
           message: `${msg.ride.passenger_name || 'Un pasajero'} quiere ir de ${msg.ride.origin} a ${msg.ride.destination}.`,
