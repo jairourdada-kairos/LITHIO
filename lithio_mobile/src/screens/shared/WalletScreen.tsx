@@ -137,7 +137,7 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
         </Text>
         {bcv ? (
           <Text style={styles.muted}>
-            Tasa BCV {bcv.is_current ? 'de hoy' : `del ${bcv.date}`}: Bs {bcv.rate.toFixed(2)}
+            Tasa BCV {bcv.is_current ? 'de hoy' : `del ${bcv.date}`}: {formatBs(1, bcv)}
           </Text>
         ) : null}
         <View style={styles.actions}>

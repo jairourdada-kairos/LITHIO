@@ -164,7 +164,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
     switch (ride.status) {
       case 'solicitado':
         return {
-          title: isDriver ? '🔔 ¡Nueva Solicitud de Viaje!' : '⏳ Notificando al Conductor...',
+          title: isDriver ? '🔔 ¡Nueva solicitud de viaje!' : '⏳ Avisando al conductor…',
           desc: isDriver 
             ? 'Un pasajero te ha seleccionado directamente para esta carrera.' 
             : `Esperando que ${ride.driver_name || 'el conductor'} acepte tu viaje.`,
@@ -173,7 +173,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       case 'aceptado':
         return {
-          title: '✅ ¡Viaje Aceptado!',
+          title: '✅ ¡Viaje aceptado!',
           desc: isDriver 
             ? 'Has aceptado la carrera. Procede a buscar al pasajero.' 
             : `${ride.driver_name} ha aceptado tu viaje y viene por ti.`,
@@ -182,21 +182,23 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       case 'en_camino':
         return {
-          title: '🏍️ Conductor en Camino',
-          desc: 'El conductor está llegando al punto de encuentro en la UNC / zona.',
+          title: isDriver ? '🏍️ Vas en camino' : '🏍️ Conductor en camino',
+          desc: isDriver
+            ? 'Ve al punto de encuentro. Cuando el pasajero suba, inicia la carrera.'
+            : 'Tu conductor está llegando al punto de encuentro.',
           badgeColor: theme.colors.primary,
           step: 3
         };
       case 'en_curso':
         return {
-          title: 'Carrera en curso',
+          title: '🛣️ Carrera en curso',
           desc: 'Viajando de forma segura hacia el destino.',
           badgeColor: theme.colors.secondary,
           step: 4
         };
       case 'completado':
         return {
-          title: '🎉 ¡Llegaron al Destino!',
+          title: '🎉 ¡Llegaron al destino!',
           desc: isDriver 
             ? '¡Carrera completada con éxito! Has sumado experiencia.' 
             : '¡Viaje finalizado! Deja una reseña útil para ganar Fe.',
@@ -205,7 +207,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       default:
         return {
-          title: 'Viaje Cancelado',
+          title: 'Viaje cancelado',
           desc: 'Este servicio fue cancelado.',
           badgeColor: theme.colors.error,
           step: 0
@@ -419,7 +421,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
                   onPress={() => handleStatusPress('aceptado')}
                   disabled={statusBusy}
                 >
-                  <Text style={styles.btnTextWhite}>Aceptar Carrera</Text>
+                  <Text style={styles.btnTextWhite}>Aceptar carrera</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.actionBtn, styles.rowBtn, styles.btnDanger]}
@@ -447,7 +449,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
                 onPress={() => handleStatusPress('en_curso')}
                 disabled={statusBusy}
               >
-                <Text style={styles.btnTextWhite}>Pasajero a bordo: Iniciar Carrera</Text>
+                <Text style={styles.btnTextWhite}>Pasajero a bordo: iniciar carrera</Text>
               </TouchableOpacity>
             )}
 
@@ -457,7 +459,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
                 onPress={() => handleStatusPress('completado')}
                 disabled={statusBusy}
               >
-                <Text style={styles.btnTextWhite}>Finalizar Carrera y Cobrar</Text>
+                <Text style={styles.btnTextWhite}>Finalizar carrera y cobrar</Text>
               </TouchableOpacity>
             )}
 

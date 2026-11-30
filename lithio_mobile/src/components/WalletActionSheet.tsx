@@ -17,6 +17,7 @@ import { FormField } from './FormField';
 import { PrimaryButton } from './brand/PrimaryButton';
 import { apiService, BinancePayDestination, LinkPerson, PagoMovilDestination, TopupMethod, WorkshopItem } from '../services/api';
 import { photoFormValue, pickDocumentPhoto } from '../services/avatar';
+import { formatBs, useBcvRate } from '../services/rates';
 import type { WalletAction } from '../screens/shared/WalletScreen';
 
 interface Props {
@@ -69,6 +70,7 @@ const BINANCE_MESSAGE =
 export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil, binancePay = null, initialTopupMethod, onClose, onDone }) => {
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
+  const bcv = useBcvRate();
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [links, setLinks] = useState<LinkPerson[] | null>(null);
@@ -332,7 +334,12 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
                   keyboardType="decimal-pad"
                   value={amount}
                   onChangeText={setAmount}
-                  hint="1 Li⁺ = 1 USD"
+                  hint={
+                    // Pago Móvil se paga en bolívares: se muestra cuánto transferir a tasa BCV.
+                    paysByPagoMovil && !byBinance && bcv && Number(amount.replace(',', '.')) > 0
+                      ? `Transfiere ${formatBs(Number(amount.replace(',', '.')), bcv)} · 1 Li⁺ = 1 USD a tasa BCV`
+                      : '1 Li⁺ = 1 USD'
+                  }
                 />
                 {paysByPagoMovil ? (
                   <>
