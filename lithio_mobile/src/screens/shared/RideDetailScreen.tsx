@@ -17,7 +17,7 @@ import { Avatar } from '../../components/ui/Avatar';
 import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import { apiService, RideDetail } from '../../services/api';
 import { photoFormValue, pickDocumentPhoto } from '../../services/avatar';
-import { formatBs, useBcvRate } from '../../services/rates';
+import { formatBs, formatUsd, useBcvRate } from '../../services/rates';
 import { statusInfo } from './RidesListScreen';
 import { ReviewModal } from '../../components/ReviewModal';
 import { Reveal, SkeletonCard } from '../../components/ui/Motion';
@@ -244,10 +244,10 @@ export const RideDetailScreen: React.FC<Props> = ({ rideId, accent, onBack }) =>
         </Section>
 
         <Section title="Pago" receipt>
-          <Row label="Monto" value={`$${ride.fare_amount.toFixed(2)}${bcv ? ` · ${formatBs(ride.fare_amount, bcv)}` : ''}`} strong />
+          <Row label="Monto" value={`${formatUsd(ride.fare_amount)}${bcv ? ` · ${formatBs(ride.fare_amount, bcv)}` : ''}`} strong />
           <Perforation />
           {ride.coupon_percent ? (
-            <Row label="Cupón" value={`−${ride.coupon_percent}%${fullFare ? ` (antes $${fullFare.toFixed(2)})` : ''}`} />
+            <Row label="Cupón" value={`−${ride.coupon_percent}%${fullFare ? ` (antes ${formatUsd(fullFare)})` : ''}`} />
           ) : null}
           <Row label="Método" value={PAYMENT_LABEL[ride.payment_method] ?? ride.payment_method} />
           {ride.payment_reference ? <Row label="Referencia" value={ride.payment_reference} mono /> : null}

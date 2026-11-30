@@ -18,7 +18,7 @@ import { PressableScale } from '../../components/brand/PressableScale';
 import { PromptConfig, PromptSheet } from '../../components/ui/PromptSheet';
 import { AdminApplication, AdminVoucher, AdminWalletItem, apiService, VerificationStatus } from '../../services/api';
 import { RouteDraft, RouteFormSheet } from '../../components/admin/RouteFormSheet';
-import { formatBs, useBcvRate } from '../../services/rates';
+import { formatBs, formatLi, formatUsd, useBcvRate } from '../../services/rates';
 import type { PresetRoute } from '../../types';
 
 type Section = 'drivers' | 'wallet' | 'vouchers' | 'routes';
@@ -293,7 +293,7 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       <View style={styles.flex}>
                         <Text style={styles.name}>{route.origin} → {route.destination}</Text>
                         <Text style={styles.muted}>
-                          {route.scope === 'interna' ? 'Interna' : 'Externa'} · ${route.fare_usd.toFixed(2)}{bcv ? ` · ${formatBs(route.fare_usd, bcv)}` : ''} · {route.estimated_minutes} min
+                          {route.scope === 'interna' ? 'Interna' : 'Externa'} · {formatUsd(route.fare_usd)}{bcv ? ` · ${formatBs(route.fare_usd, bcv)}` : ''} · {route.estimated_minutes} min
                           {route.tag ? ` · ${route.tag}` : ''}
                         </Text>
                       </View>
@@ -359,7 +359,7 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     <Icon name={KIND_ICON[item.kind]} size={20} color={theme.colors.diamond} />
                   </View>
                   <View style={styles.flex}>
-                    <Text style={styles.name}>{item.label} · Li⁺ {Math.abs(item.amount).toFixed(2)}</Text>
+                    <Text style={styles.name}>{item.label} · {formatLi(Math.abs(item.amount))}</Text>
                     <Text style={styles.muted}>{item.user_name} · {item.user_email}</Text>
                   </View>
                 </View>

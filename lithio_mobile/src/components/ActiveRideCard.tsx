@@ -5,7 +5,7 @@ import { Icon } from './ui/Icon';
 import { Breathe, Celebrate } from './ui/Motion';
 import { PressableScale } from './brand/PressableScale';
 import { Ride, RideStatus, UserRole } from '../types';
-import { formatBs, useBcvRate } from '../services/rates';
+import { formatBs, formatUsd, useBcvRate } from '../services/rates';
 import { apiService } from '../services/api';
 import { photoFormValue, pickDocumentPhoto } from '../services/avatar';
 import { placeName } from '../utils/text';
@@ -300,7 +300,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>💵 Tarifa:</Text>
             <Text style={styles.fareVal}>
-              ${ride.fare_amount.toFixed(2)} USD{bcv ? ` · ${formatBs(ride.fare_amount, bcv)}` : ''}
+              {formatUsd(ride.fare_amount)} USD{bcv ? ` · ${formatBs(ride.fare_amount, bcv)}` : ''}
             </Text>
           </View>
           <View style={[styles.infoRow, hidePayment && { display: 'none' }]}>

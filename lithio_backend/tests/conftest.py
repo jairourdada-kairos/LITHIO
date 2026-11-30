@@ -39,5 +39,7 @@ def push_outbox(monkeypatch):
 def fresh_rate_limits():
     """Cada prueba empieza con los contadores de límite de peticiones en cero."""
     from app import rate_limit
+    from app.routers import rates
 
     rate_limit.reset()
+    rates.reset_failure_cache()

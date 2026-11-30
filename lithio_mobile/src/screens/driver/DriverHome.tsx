@@ -22,6 +22,7 @@ import type { AuthUser } from '../../services/auth';
 import type { AccountSummary, DemandHours } from '../../services/api';
 import { DemandHoursCard } from '../../components/driver/DemandHoursCard';
 import type { Ride, RideStatus } from '../../types';
+import { formatLi, formatUsd } from '../../services/rates';
 import { placeName } from '../../utils/text';
 
 interface Props {
@@ -176,7 +177,7 @@ export const DriverHome: React.FC<Props> = ({
                   <Text style={styles.requestRoute} numberOfLines={1}>{placeName(ride.origin)} → {placeName(ride.destination)}</Text>
                 </View>
                 <Text style={styles.requestFare}>
-                  {ride.payment_method === 'diamantes' || ride.payment_method === 'pase' ? 'Li⁺' : '$'} {ride.fare_amount.toFixed(2)}
+                  {ride.payment_method === 'diamantes' || ride.payment_method === 'pase' ? formatLi(ride.fare_amount) : formatUsd(ride.fare_amount)}
                 </Text>
                 <Icon name="chevron-right-outline" size={22} color={theme.colors.textMuted} />
               </Pressable>
@@ -189,7 +190,7 @@ export const DriverHome: React.FC<Props> = ({
       <View style={styles.quickRow}>
         <PressableScale variant="glass" accent={theme.colors.secondary} containerStyle={styles.flex} style={styles.quick} onPress={onOpenWallet} accessibilityLabel="Ver ganancias">
           <Icon name="credit-card-outline" size={24} color={theme.colors.diamond} />
-          <Text style={styles.quickValue} numberOfLines={1}>Li⁺ {(summary?.diamonds ?? 0).toFixed(2)}</Text>
+          <Text style={styles.quickValue} numberOfLines={1}>{formatLi(summary?.diamonds ?? 0)}</Text>
           <Text style={styles.quickLabel} numberOfLines={2}>Ganancias</Text>
         </PressableScale>
         <PressableScale variant="glass" accent={theme.colors.secondary} containerStyle={styles.flex} style={styles.quick} onPress={onOpenWallet} accessibilityLabel="Taller aliado">

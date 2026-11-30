@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme, themed } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiService, AccountSummary, TopupMethod } from '../services/api';
+import { formatLi } from '../services/rates';
 import { wsService } from '../services/websocket';
 import type { AuthUser } from '../services/auth';
 import { useRideCenter } from '../hooks/useRideCenter';
@@ -318,7 +319,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       if (!bonus || !recent) return;
       Alert.alert(
         '¡Bienvenido a LITHIO!',
-        `Te regalamos Li⁺ ${bonus.amount.toFixed(2)} para tus primeros viajes. Recarga cuando quieras para seguir viajando sin efectivo.`,
+        `Te regalamos ${formatLi(bonus.amount)} para tus primeros viajes. Recarga cuando quieras para seguir viajando sin efectivo.`,
         [
           { text: 'Entendido', style: 'cancel' },
           { text: 'Recargar', onPress: () => openRecharge() },

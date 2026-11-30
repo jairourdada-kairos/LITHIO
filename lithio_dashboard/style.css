@@ -576,3 +576,133 @@ button, input, select { font: inherit; }
 .wallet-tools select { flex: 0 0 160px; }
 .wallet-count { opacity: 0.7; font-size: 0.9em; }
 .amount-bs { font-weight: 600; font-size: 1.05em; }
+
+/* Insignia para conductores sin token de notificaciones */
+.no-push-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: #fcd34d;
+    vertical-align: middle;
+}
+
+/* Barra de aprobación múltiple en billetera */
+.wallet-bulk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 14px;
+}
+.bulk-select-all,
+.wallet-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+.bulk-select-all input,
+.wallet-check-wrap input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+.wallet-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.small-bulk-btn {
+    padding: 8px 14px;
+    font-size: 0.85rem;
+}
+.small-bulk-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* Zonas del campus */
+.zone-new-form {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.zone-new-form input {
+    flex: 1 1 240px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font: inherit;
+}
+.zone-error {
+    color: #fca5a5;
+    font-size: 0.9rem;
+    margin: 0 0 12px;
+}
+.zones-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.zone-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--surface-border);
+    background: rgba(255, 255, 255, 0.04);
+}
+.zone-row.zone-inactive {
+    opacity: 0.58;
+}
+.zone-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 200px;
+}
+.zone-hidden-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    background: rgba(148, 163, 184, 0.16);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: var(--text-muted);
+}
+.zone-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.zone-btn {
+    min-width: 72px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+.zone-btn.zone-arrow {
+    min-width: 36px;
+}
+.zone-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}

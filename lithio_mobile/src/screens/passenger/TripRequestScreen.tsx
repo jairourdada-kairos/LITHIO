@@ -26,7 +26,7 @@ import { SlidingPill } from '../../components/ui/Motion';
 import { hapticSelect } from '../../services/haptics';
 import type { Driver, PresetRoute } from '../../types';
 import { apiService } from '../../services/api';
-import { formatBs, useBcvRate } from '../../services/rates';
+import { formatBs, formatUsd, useBcvRate } from '../../services/rates';
 import { placeName } from '../../utils/text';
 
 export interface TripSelection {
@@ -215,7 +215,7 @@ export const TripRequestScreen: React.FC<Props> = ({
                         {option.count} {option.count === 1 ? 'ruta' : 'rutas'}
                       </Text>
                       {option.from !== null ? (
-                        <Text style={[styles.typeFrom, { color }]}>desde ${option.from.toFixed(2)}</Text>
+                        <Text style={[styles.typeFrom, { color }]}>desde {formatUsd(option.from)}</Text>
                       ) : null}
                     </View>
                   </PressableScale>
@@ -353,7 +353,7 @@ export const TripRequestScreen: React.FC<Props> = ({
                       accessibilityElementsHidden
                       importantForAccessibility="no-hide-descendants"
                     >
-                      <Text style={[styles.routeFare, selected && { color: theme.colors.primary }]}>${r.fare_usd.toFixed(2)}</Text>
+                      <Text style={[styles.routeFare, selected && { color: theme.colors.primary }]}>{formatUsd(r.fare_usd)}</Text>
                       {bcv ? <Text style={styles.routeBs}>{formatBs(r.fare_usd, bcv)}</Text> : null}
                     </Pressable>
                   </View>
@@ -366,7 +366,7 @@ export const TripRequestScreen: React.FC<Props> = ({
           <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
             <PrimaryButton
               label={
-                !route ? 'Elige una ruta' : !scheduleReady ? 'Elige la hora del viaje' : `Ver conductores · $${route.fare_usd.toFixed(2)} →`
+                !route ? 'Elige una ruta' : !scheduleReady ? 'Elige la hora del viaje' : `Ver conductores · ${formatUsd(route.fare_usd)} →`
               }
               disabled={!canContinue}
               onPress={() => goTo('driver')}
@@ -389,7 +389,7 @@ export const TripRequestScreen: React.FC<Props> = ({
                 <View style={styles.summaryMeta}>
                   <Icon name={scheduled ? 'calendar-outline' : 'flash-outline'} size={13} color={theme.colors.primary} />
                   <Text style={styles.summaryWhen}>{whenLabel}</Text>
-                  <Text style={styles.routeMeta}>· ${route.fare_usd.toFixed(2)}</Text>
+                  <Text style={styles.routeMeta}>· {formatUsd(route.fare_usd)}</Text>
                 </View>
               </View>
               <PressableScale variant="glass" style={styles.change} onPress={() => goTo('route')} accessibilityLabel="Cambiar ruta u horario">

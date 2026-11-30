@@ -17,6 +17,7 @@ import { PressableScale } from '../brand/PressableScale';
 import type { Ride } from '../../types';
 import { Breathe } from '../ui/Motion';
 import { hapticSuccess } from '../../services/haptics';
+import { formatLi, formatUsd } from '../../services/rates';
 import { placeName } from '../../utils/text';
 
 const RESPONSE_SECONDS = 25;
@@ -109,7 +110,7 @@ export const RequestSheet: React.FC<Props> = ({ ride, busy, onAccept, onReject, 
             <Text style={styles.paymentText}>{PAYMENT_LABEL[ride.payment_method] || ride.payment_method}</Text>
           </View>
           <Text style={[styles.fare, diamonds && { color: theme.colors.diamond }]}>
-            {diamonds ? 'Li⁺' : '$'} {ride.fare_amount.toFixed(2)}
+            {diamonds ? formatLi(ride.fare_amount) : formatUsd(ride.fare_amount)}
           </Text>
         </View>
 

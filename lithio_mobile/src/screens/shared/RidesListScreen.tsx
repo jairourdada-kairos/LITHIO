@@ -14,6 +14,7 @@ import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import { apiService } from '../../services/api';
 import type { SessionRole } from '../../services/session';
 import type { Ride } from '../../types';
+import { formatUsd } from '../../services/rates';
 import { placeName } from '../../utils/text';
 
 interface Props {
@@ -130,7 +131,7 @@ export const RidesListScreen: React.FC<Props> = ({ scope, role, reloadKey, onPri
                     <Text style={styles.place} numberOfLines={1}>{placeName(item.origin)}</Text>
                     <Text style={styles.place} numberOfLines={1}>{placeName(item.destination)}</Text>
                   </View>
-                  <Text style={styles.fare}>${item.fare_amount.toFixed(2)}</Text>
+                  <Text style={styles.fare}>{formatUsd(item.fare_amount)}</Text>
                 </View>
                 <View style={styles.cardBottom}>
                   <Text style={styles.person}>

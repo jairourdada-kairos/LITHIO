@@ -21,6 +21,7 @@ import { ThemeMode, useThemeMode } from '../../theme/ThemeMode';
 import { electronConfiguration, FALLBACK_LEVEL, levelProgress } from '../../utils/elements';
 import type { AuthUser } from '../../services/auth';
 import { apiService, type AccountSummary } from '../../services/api';
+import { formatLi } from '../../services/rates';
 import type { SessionRole } from '../../services/session';
 
 interface MenuItem {
@@ -207,7 +208,7 @@ export const AccountScreen: React.FC<Props> = ({
         </View>
         <View style={styles.stats}>
           <Stat value={String(summary?.trips_completed ?? '—')} label="Viajes" />
-          <Stat value={`Li⁺ ${(summary?.diamonds ?? 0).toFixed(2)}`} label="Iones" color={theme.colors.diamond} />
+          <Stat value={formatLi(summary?.diamonds ?? 0)} label="Iones" color={theme.colors.diamond} />
           <Stat value={`Fe ${summary?.points ?? user.points}`} label="Hierro" color={theme.colors.gold} />
         </View>
       </Pressable>

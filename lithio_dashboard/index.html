@@ -47,6 +47,7 @@
                 <button type="button" class="nav-item" data-section="drivers">🛵 Conductores</button>
                 <button type="button" class="nav-item" data-section="reviews">⭐ Reseñas</button>
                 <button type="button" class="nav-item" data-section="routes">🛣️ Rutas</button>
+                <button type="button" class="nav-item" data-section="zones">📍 Zonas</button>
                 <button type="button" class="nav-item" data-section="rewards">🔧 Taller</button>
                 <button type="button" class="nav-item" data-section="profile">👤 Perfil</button>
             </nav>
@@ -151,6 +152,13 @@
                         </select>
                         <span id="wallet-count" class="wallet-count"></span>
                     </div>
+                    <div class="wallet-bulk-bar">
+                        <label class="bulk-select-all">
+                            <input type="checkbox" id="wallet-select-all">
+                            <span>Seleccionar todas</span>
+                        </label>
+                        <button type="button" class="primary-btn small-bulk-btn" id="wallet-bulk-approve" disabled>Aprobar seleccionadas (0)</button>
+                    </div>
                     <div id="wallet-list" class="mini-grid"></div>
                     <h4 class="subsection-title">Vales «Pasar con 20»</h4>
                     <div id="vouchers-list" class="mini-grid"></div>
@@ -200,6 +208,18 @@
                         <button type="button" class="primary-btn" id="add-route-btn">+ Nueva ruta</button>
                     </div>
                     <div id="routes-list" class="mini-grid"></div>
+                </section>
+
+                <section class="content-card glass-panel section-panel" id="zones">
+                    <div class="card-header">
+                        <h3>Zonas del campus</h3>
+                    </div>
+                    <form id="new-zone-form" class="zone-new-form">
+                        <input type="text" name="name" minlength="2" maxlength="80" required placeholder="Nueva zona (ej. Entrada del IVIC)" aria-label="Nombre de nueva zona">
+                        <button type="submit" class="primary-btn">+ Agregar zona</button>
+                    </form>
+                    <p id="zones-error" class="zone-error hidden" role="alert"></p>
+                    <div id="zones-list" class="zones-list"></div>
                 </section>
 
                 <section class="content-card glass-panel section-panel" id="rewards">

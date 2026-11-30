@@ -10,6 +10,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -99,6 +100,12 @@ class WithdrawalIn(AmountIn):
 
 
 class ReviewIn(BaseModel):
+    action: Literal["aprobar", "rechazar"]
+    note: Optional[str] = Field(default=None, max_length=200)
+
+
+class BulkReviewIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=50)
     action: Literal["aprobar", "rechazar"]
     note: Optional[str] = Field(default=None, max_length=200)
 
@@ -203,99 +210,116 @@ def _ensure_unique_reference(db: Session, reference: str) -> str:
 
 @router.post("/wallet/topups", status_code=201, response_model=TransactionOut, dependencies=[Depends(require_current_terms), Depends(rate_limit("billetera", 20, 600))])
 async def request_topup(data: TopupIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    cents = wallet.to_cents(data.amount)
-    if cents > wallet.MAX_TOPUP_CENTS:
-        raise HTTPException(status_code=400, detail="La recarga máxima es de Li⁺ 500.")
-    if data.method == "binance_pay" and not binance_pay_destination():
-        raise HTTPException(status_code=400, detail="La recarga por Binance Pay no está disponible. Usa Pago Móvil.")
-    clean_ref = _ensure_unique_reference(db, data.reference)
-    method_label = "Binance Pay" if data.method == "binance_pay" else "Pago Móvil"
-    tx = wallet.record(
-        db, user, "recarga", cents, status="pendiente",
-        reference=clean_ref, note=f"{method_label} en revisión",
-    )
-    db.commit()
+    def _sync():
+        cents = wallet.to_cents(data.amount)
+        if cents > wallet.MAX_TOPUP_CENTS:
+            raise HTTPException(status_code=400, detail="La recarga máxima es de Li⁺ 500.")
+        if data.method == "binance_pay" and not binance_pay_destination():
+            raise HTTPException(status_code=400, detail="La recarga por Binance Pay no está disponible. Usa Pago Móvil.")
+        clean_ref = _ensure_unique_reference(db, data.reference)
+        method_label = "Binance Pay" if data.method == "binance_pay" else "Pago Móvil"
+        tx = wallet.record(
+            db, user, "recarga", cents, status="pendiente",
+            reference=clean_ref, note=f"{method_label} en revisión",
+        )
+        db.commit()
+        return tx, clean_ref, method_label, serialize(db, tx)
+
+    tx, clean_ref, method_label, out = await run_in_threadpool(_sync)
     await alert_admins(
         db, "recarga", "Recarga por aprobar",
         f"{user.name} pidió una recarga de Li⁺ {data.amount:.2f} por {method_label} (ref. {clean_ref}).", tx_id=tx.id,
     )
-    return serialize(db, tx)
+    return out
 
 
 @router.post("/wallet/transfers", status_code=201, response_model=TransactionOut, dependencies=[Depends(require_current_terms), Depends(rate_limit("billetera", 20, 600))])
 async def transfer(data: TransferIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    cents = wallet.to_cents(data.amount)
-    if cents > wallet.MAX_TRANSFER_CENTS:
-        raise HTTPException(status_code=400, detail="El envío máximo es de Li⁺ 50.")
-    recipient = db.query(User).filter(func.upper(User.friend_code) == data.to_code.strip().upper()).first()
-    # Misma respuesta si el código no existe o no es un enlace: no se puede usar para adivinar códigos.
-    if not recipient or recipient.id == user.id or not are_linked(db, user.id, recipient.id):
-        raise HTTPException(status_code=404, detail="No encontramos un enlace con ese código. Solo puedes enviar iones a tus enlaces.")
-    # Se bloquea en orden de id (dos envíos cruzados no se traban entre sí) y el límite
-    # diario se revisa con el bloqueo puesto: envíos simultáneos no pueden saltárselo.
-    first, second = sorted((user.id, recipient.id))
-    locked = {first: wallet.lock_user(db, first), second: wallet.lock_user(db, second)}
-    sender, receiver = locked[user.id], locked[recipient.id]
-    if wallet.outgoing_today_cents(db, user.id) + cents > wallet.MAX_DAILY_OUTGOING_CENTS:
-        raise HTTPException(status_code=400, detail="Superas el límite diario de Li⁺ 100 en envíos y donaciones.")
-    sent = wallet.record(db, sender, "envio", -cents, counterpart_id=receiver.id, note=data.note)
-    wallet.record(db, receiver, "recepcion", cents, counterpart_id=sender.id, note=data.note)
-    db.commit()
+    def _sync():
+        cents = wallet.to_cents(data.amount)
+        if cents > wallet.MAX_TRANSFER_CENTS:
+            raise HTTPException(status_code=400, detail="El envío máximo es de Li⁺ 50.")
+        recipient = db.query(User).filter(func.upper(User.friend_code) == data.to_code.strip().upper()).first()
+        # Misma respuesta si el código no existe o no es un enlace: no se puede usar para adivinar códigos.
+        if not recipient or recipient.id == user.id or not are_linked(db, user.id, recipient.id):
+            raise HTTPException(status_code=404, detail="No encontramos un enlace con ese código. Solo puedes enviar iones a tus enlaces.")
+        # Se bloquea en orden de id (dos envíos cruzados no se traban entre sí) y el límite
+        # diario se revisa con el bloqueo puesto: envíos simultáneos no pueden saltárselo.
+        first, second = sorted((user.id, recipient.id))
+        locked = {first: wallet.lock_user(db, first), second: wallet.lock_user(db, second)}
+        sender, receiver = locked[user.id], locked[recipient.id]
+        if wallet.outgoing_today_cents(db, user.id) + cents > wallet.MAX_DAILY_OUTGOING_CENTS:
+            raise HTTPException(status_code=400, detail="Superas el límite diario de Li⁺ 100 en envíos y donaciones.")
+        sent = wallet.record(db, sender, "envio", -cents, counterpart_id=receiver.id, note=data.note)
+        wallet.record(db, receiver, "recepcion", cents, counterpart_id=sender.id, note=data.note)
+        db.commit()
+        push_service.notify(
+            db, receiver.id, f"Recibiste Li⁺ {wallet.as_diamonds(cents):.2f}",
+            f"{sender.name} te envió iones." + (f" «{data.note}»" if data.note else ""),
+            {"type": "WALLET_UPDATED"},
+        )
+        return cents, sender.name, receiver.id, serialize(db, sent)
+
+    cents, sender_name, receiver_id, out = await run_in_threadpool(_sync)
     await manager.send_personal_message(
-        {"type": "WALLET_UPDATED", "reason": "recepcion", "amount": wallet.as_diamonds(cents), "from": sender.name},
-        user_id=receiver.id,
+        {"type": "WALLET_UPDATED", "reason": "recepcion", "amount": wallet.as_diamonds(cents), "from": sender_name},
+        user_id=receiver_id,
     )
-    push_service.notify(
-        db, receiver.id, f"Recibiste Li⁺ {wallet.as_diamonds(cents):.2f}",
-        f"{sender.name} te envió iones." + (f" «{data.note}»" if data.note else ""),
-        {"type": "WALLET_UPDATED"},
-    )
-    return serialize(db, sent)
+    return out
 
 
 @router.post("/wallet/donations", status_code=201, response_model=TransactionOut, dependencies=[Depends(require_current_terms), Depends(rate_limit("billetera", 20, 600))])
 async def donate(data: DonationIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    cents = wallet.to_cents(data.amount)
-    if data.method == "pago_movil":
-        if not data.reference:
-            raise HTTPException(status_code=400, detail="Escribe la referencia del Pago Móvil.")
-        if cents > wallet.MAX_TOPUP_CENTS:
-            raise HTTPException(status_code=400, detail="La donación máxima por Pago Móvil es de Li⁺ 500.")
-        clean_ref = _ensure_unique_reference(db, data.reference)
-        # No suma al saldo de quien dona: va al Fondo Solidario cuando el administrador la confirma.
-        tx = WalletTransaction(
-            user_id=user.id, kind="donacion_pm", amount_cents=cents, status="pendiente",
-            reference=clean_ref, note="Fondo Solidario LITHIO · Pago Móvil en revisión",
-        )
-        db.add(tx)
+    def _sync():
+        cents = wallet.to_cents(data.amount)
+        if data.method == "pago_movil":
+            if not data.reference:
+                raise HTTPException(status_code=400, detail="Escribe la referencia del Pago Móvil.")
+            if cents > wallet.MAX_TOPUP_CENTS:
+                raise HTTPException(status_code=400, detail="La donación máxima por Pago Móvil es de Li⁺ 500.")
+            clean_ref = _ensure_unique_reference(db, data.reference)
+            # No suma al saldo de quien dona: va al Fondo Solidario cuando el administrador la confirma.
+            tx = WalletTransaction(
+                user_id=user.id, kind="donacion_pm", amount_cents=cents, status="pendiente",
+                reference=clean_ref, note="Fondo Solidario LITHIO · Pago Móvil en revisión",
+            )
+            db.add(tx)
+            db.commit()
+            return tx.id, clean_ref, serialize(db, tx)
+        donor = wallet.lock_user(db, user.id)
+        if wallet.outgoing_today_cents(db, user.id) + cents > wallet.MAX_DAILY_OUTGOING_CENTS:
+            raise HTTPException(status_code=400, detail="Superas el límite diario de Li⁺ 100 en envíos y donaciones.")
+        tx = wallet.record(db, donor, "donacion", -cents, note="Fondo Solidario LITHIO")
         db.commit()
+        return None, None, serialize(db, tx)
+
+    tx_id, clean_ref, out = await run_in_threadpool(_sync)
+    if tx_id is not None:
         await alert_admins(
             db, "donacion_pm", "Donación por confirmar",
-            f"{user.name} donó Li⁺ {data.amount:.2f} por Pago Móvil (ref. {clean_ref}).", tx_id=tx.id,
+            f"{user.name} donó Li⁺ {data.amount:.2f} por Pago Móvil (ref. {clean_ref}).", tx_id=tx_id,
         )
-        return serialize(db, tx)
-    donor = wallet.lock_user(db, user.id)
-    if wallet.outgoing_today_cents(db, user.id) + cents > wallet.MAX_DAILY_OUTGOING_CENTS:
-        raise HTTPException(status_code=400, detail="Superas el límite diario de Li⁺ 100 en envíos y donaciones.")
-    tx = wallet.record(db, donor, "donacion", -cents, note="Fondo Solidario LITHIO")
-    db.commit()
-    return serialize(db, tx)
+    return out
 
 
 @router.post("/wallet/withdrawals", status_code=201, response_model=TransactionOut, dependencies=[Depends(require_current_terms), Depends(rate_limit("billetera", 20, 600))])
 async def request_withdrawal(data: WithdrawalIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require_approved_driver(db, user)
-    cents = wallet.to_cents(data.amount)
-    if cents > wallet.MAX_TOPUP_CENTS:
-        raise HTTPException(status_code=400, detail="El retiro máximo por solicitud es de Li⁺ 500.")
-    driver = wallet.lock_user(db, user.id)
-    tx = wallet.record(
-        db, driver, "retiro", -cents, status="pendiente",
-        reference=data.destination.strip(), note="Retiro en revisión",
-    )
-    db.commit()
-    await alert_admins(db, "retiro", "Retiro por pagar", f"{user.name} pidió retirar Li⁺ {data.amount:.2f}.", tx_id=tx.id)
-    return serialize(db, tx)
+    def _sync():
+        require_approved_driver(db, user)
+        cents = wallet.to_cents(data.amount)
+        if cents > wallet.MAX_TOPUP_CENTS:
+            raise HTTPException(status_code=400, detail="El retiro máximo por solicitud es de Li⁺ 500.")
+        driver = wallet.lock_user(db, user.id)
+        tx = wallet.record(
+            db, driver, "retiro", -cents, status="pendiente",
+            reference=data.destination.strip(), note="Retiro en revisión",
+        )
+        db.commit()
+        return tx.id, serialize(db, tx)
+
+    tx_id, out = await run_in_threadpool(_sync)
+    await alert_admins(db, "retiro", "Retiro por pagar", f"{user.name} pidió retirar Li⁺ {data.amount:.2f}.", tx_id=tx_id)
+    return out
 
 
 @router.get("/wallet/workshop")
@@ -309,18 +333,22 @@ def workshop_catalog(user: User = Depends(get_current_user), db: Session = Depen
 
 @router.post("/wallet/workshop/{reward_id}/redeem", status_code=201, response_model=TransactionOut, dependencies=[Depends(require_current_terms)])
 async def redeem_workshop(reward_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require_approved_driver(db, user)
-    reward = db.get(WorkshopReward, reward_id)
-    if not reward or not reward.is_active:
-        raise HTTPException(status_code=404, detail="Servicio no disponible.")
-    driver = wallet.lock_user(db, user.id)
-    tx = wallet.record(
-        db, driver, "taller", -reward.cost_cents, status="pendiente",
-        reward_id=reward.id, note=reward.title,
-    )
-    db.commit()
-    await alert_admins(db, "taller", "Pedido del taller", f"{user.name} canjeó «{reward.title}» en el taller.", tx_id=tx.id)
-    return serialize(db, tx)
+    def _sync():
+        require_approved_driver(db, user)
+        reward = db.get(WorkshopReward, reward_id)
+        if not reward or not reward.is_active:
+            raise HTTPException(status_code=404, detail="Servicio no disponible.")
+        driver = wallet.lock_user(db, user.id)
+        tx = wallet.record(
+            db, driver, "taller", -reward.cost_cents, status="pendiente",
+            reward_id=reward.id, note=reward.title,
+        )
+        db.commit()
+        return tx.id, reward.title, serialize(db, tx)
+
+    tx_id, reward_title, out = await run_in_threadpool(_sync)
+    await alert_admins(db, "taller", "Pedido del taller", f"{user.name} canjeó «{reward_title}» en el taller.", tx_id=tx_id)
+    return out
 
 
 def _own_receipt_tx(tx_id: int, user: User, db: Session) -> WalletTransaction:
@@ -338,13 +366,17 @@ async def upload_wallet_receipt(
     db: Session = Depends(get_db),
 ):
     """Captura del Pago Móvil de una recarga o donación en revisión."""
-    tx = _own_receipt_tx(tx_id, user, db)
-    if tx.user_id != user.id:
-        raise HTTPException(status_code=403, detail="Solo el titular puede adjuntar el comprobante.")
-    if tx.kind not in RECEIPT_KINDS:
-        raise HTTPException(status_code=400, detail="Este movimiento no lleva comprobante.")
-    if tx.status != "pendiente":
-        raise HTTPException(status_code=409, detail="Este movimiento ya fue revisado.")
+    def _validate():
+        tx = _own_receipt_tx(tx_id, user, db)
+        if tx.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Solo el titular puede adjuntar el comprobante.")
+        if tx.kind not in RECEIPT_KINDS:
+            raise HTTPException(status_code=400, detail="Este movimiento no lleva comprobante.")
+        if tx.status != "pendiente":
+            raise HTTPException(status_code=409, detail="Este movimiento ya fue revisado.")
+        return tx.kind
+
+    tx_kind = await run_in_threadpool(_validate)
     data = await photo.read(MAX_RECEIPT_BYTES + 1)
     if len(data) > MAX_RECEIPT_BYTES:
         raise HTTPException(status_code=413, detail="La foto pesa más de 4 MB.")
@@ -352,20 +384,25 @@ async def upload_wallet_receipt(
     if not extension:
         raise HTTPException(status_code=400, detail="Solo se aceptan fotos JPG, PNG o WEBP.")
 
-    RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{tx.id}-{secrets.token_hex(8)}.{extension}"
-    (RECEIPT_DIR / filename).write_bytes(data)
-    old = tx.receipt_file
-    tx.receipt_file = filename
-    commit_or_discard(db, RECEIPT_DIR / filename)
-    old_path = safe_evidence_path(RECEIPT_DIR, old)
-    if old_path:
-        old_path.unlink(missing_ok=True)
+    def _save():
+        tx = _own_receipt_tx(tx_id, user, db)
+        RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
+        filename = f"{tx.id}-{secrets.token_hex(8)}.{extension}"
+        (RECEIPT_DIR / filename).write_bytes(data)
+        old = tx.receipt_file
+        tx.receipt_file = filename
+        commit_or_discard(db, RECEIPT_DIR / filename)
+        old_path = safe_evidence_path(RECEIPT_DIR, old)
+        if old_path:
+            old_path.unlink(missing_ok=True)
+        return serialize(db, tx)
+
+    out = await run_in_threadpool(_save)
     await alert_admins(
         db, "comprobante", "Comprobante recibido",
-        f"{user.name} adjuntó la captura de su {KIND_LABELS[tx.kind].lower()}.", tx_id=tx.id,
+        f"{user.name} adjuntó la captura de su {KIND_LABELS[tx_kind].lower()}.", tx_id=tx_id,
     )
-    return serialize(db, tx)
+    return out
 
 
 @router.get("/wallet/transactions/{tx_id}/receipt")
@@ -423,22 +460,17 @@ def pending_transactions(db: Session = Depends(get_db)):
     return result
 
 
-@router.put("/admin/wallet/transactions/{tx_id}", dependencies=[Depends(require_admin)], response_model=TransactionOut)
-async def review_transaction(tx_id: int, data: ReviewIn, db: Session = Depends(get_db)):
+def _review_tx_sync(db: Session, tx_id: int, action: Literal["aprobar", "rechazar"], note: Optional[str]) -> tuple[dict, TransactionOut]:
     tx = db.get(WalletTransaction, tx_id)
     if not tx or tx.kind not in REVIEWED_KINDS:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado.")
-    if data.action == "aprobar":
+    if action == "aprobar":
         wallet.approve(db, tx)
     else:
         wallet.reject(db, tx)
-    if data.note:
-        tx.note = data.note
+    if note:
+        tx.note = note
     db.commit()
-    await manager.send_personal_message(
-        {"type": "WALLET_UPDATED", "reason": tx.kind, "status": tx.status, "amount": wallet.as_diamonds(tx.amount_cents)},
-        user_id=tx.user_id,
-    )
     label = {"recarga": "Recarga", "donacion_pm": "Donación", "retiro": "Retiro", "taller": "Canje del taller"}[tx.kind]
     amount = f"Li⁺ {abs(wallet.as_diamonds(tx.amount_cents)):.2f}"
     if tx.status == "aprobado":
@@ -446,33 +478,72 @@ async def review_transaction(tx_id: int, data: ReviewIn, db: Session = Depends(g
     else:
         push_service.notify(
             db, tx.user_id, f"{label} rechazado",
-            data.note or f"Tu {label.lower()} de {amount} no fue aprobado.", {"type": "WALLET_UPDATED"},
+            note or f"Tu {label.lower()} de {amount} no fue aprobado.", {"type": "WALLET_UPDATED"},
         )
-    return serialize(db, tx)
+    ws_msg = {
+        "user_id": tx.user_id,
+        "payload": {"type": "WALLET_UPDATED", "reason": tx.kind, "status": tx.status, "amount": wallet.as_diamonds(tx.amount_cents)},
+    }
+    return ws_msg, serialize(db, tx)
+
+
+@router.put("/admin/wallet/transactions/{tx_id}", dependencies=[Depends(require_admin)], response_model=TransactionOut)
+async def review_transaction(tx_id: int, data: ReviewIn, db: Session = Depends(get_db)):
+    ws_msg, out = await run_in_threadpool(_review_tx_sync, db, tx_id, data.action, data.note)
+    await manager.send_personal_message(ws_msg["payload"], user_id=ws_msg["user_id"])
+    return out
+
+
+@router.post("/admin/wallet/bulk", dependencies=[Depends(require_admin)])
+async def bulk_review_transactions(data: BulkReviewIn, db: Session = Depends(get_db)):
+    def _sync():
+        results = []
+        ws_notices = []
+        for tx_id in data.ids:
+            try:
+                ws_msg, out = _review_tx_sync(db, tx_id, data.action, data.note)
+                results.append({"id": tx_id, "ok": True, "status": out.status})
+                ws_notices.append(ws_msg)
+            except HTTPException as exc:
+                db.rollback()
+                results.append({"id": tx_id, "ok": False, "detail": str(exc.detail)})
+            except Exception as exc:
+                db.rollback()
+                results.append({"id": tx_id, "ok": False, "detail": str(exc)})
+        return results, ws_notices
+
+    results, ws_notices = await run_in_threadpool(_sync)
+    for ws_msg in ws_notices:
+        await manager.send_personal_message(ws_msg["payload"], user_id=ws_msg["user_id"])
+    return {"results": results}
 
 
 @router.post("/admin/wallet/credit", status_code=201, dependencies=[Depends(require_admin)], response_model=TransactionOut)
 async def credit_diamonds(data: CreditIn, db: Session = Depends(get_db)):
     """Acredita iones a mano (p. ej. un Pago Móvil recibido sin solicitud en la app)."""
-    target = db.query(User).filter(func.upper(User.friend_code) == data.friend_code.strip().upper()).first()
-    if not target:
-        raise HTTPException(status_code=404, detail="No hay ningún usuario con ese código.")
-    cents = wallet.to_cents(data.amount)
-    if cents > wallet.MAX_TOPUP_CENTS:
-        raise HTTPException(status_code=400, detail="El máximo por acreditación es de Li⁺ 500.")
-    tx = wallet.record(
-        db, wallet.lock_user(db, target.id), "recarga", cents,
-        note=(data.note or "").strip() or "Acreditado por el administrador",
-    )
-    db.commit()
+    def _sync():
+        target = db.query(User).filter(func.upper(User.friend_code) == data.friend_code.strip().upper()).first()
+        if not target:
+            raise HTTPException(status_code=404, detail="No hay ningún usuario con ese código.")
+        cents = wallet.to_cents(data.amount)
+        if cents > wallet.MAX_TOPUP_CENTS:
+            raise HTTPException(status_code=400, detail="El máximo por acreditación es de Li⁺ 500.")
+        tx = wallet.record(
+            db, wallet.lock_user(db, target.id), "recarga", cents,
+            note=(data.note or "").strip() or "Acreditado por el administrador",
+        )
+        db.commit()
+        push_service.notify(
+            db, target.id, f"Recibiste Li⁺ {data.amount:.2f}", "El administrador acreditó iones en tu billetera.",
+            {"type": "WALLET_UPDATED"},
+        )
+        return target.id, serialize(db, tx)
+
+    target_id, out = await run_in_threadpool(_sync)
     await manager.send_personal_message(
-        {"type": "WALLET_UPDATED", "reason": "recarga", "status": "aprobado", "amount": data.amount}, user_id=target.id
+        {"type": "WALLET_UPDATED", "reason": "recarga", "status": "aprobado", "amount": data.amount}, user_id=target_id
     )
-    push_service.notify(
-        db, target.id, f"Recibiste Li⁺ {data.amount:.2f}", "El administrador acreditó iones en tu billetera.",
-        {"type": "WALLET_UPDATED"},
-    )
-    return serialize(db, tx)
+    return out
 
 
 # ---------------- Catálogo del taller (administración) ----------------

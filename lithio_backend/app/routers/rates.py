@@ -8,6 +8,7 @@ del día no se sobrescribe.
 import asyncio
 import json
 import logging
+import time
 import urllib.request
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -24,6 +25,14 @@ router = APIRouter(prefix="/api", tags=["tasa-bcv"])
 logger = logging.getLogger(__name__)
 
 SOURCE_URL = "https://ve.dolarapi.com/v1/dolares/oficial"
+NEGATIVE_CACHE_SECONDS = 300
+_last_failure_at: float | None = None
+
+
+def reset_failure_cache() -> None:
+    """Limpia la caché negativa de fallos (pruebas)."""
+    global _last_failure_at
+    _last_failure_at = None
 
 
 def fetch_official_rate() -> float:
@@ -48,22 +57,29 @@ def payload(row: ExchangeRate, today) -> dict:
 
 @router.get("/rates/bcv")
 async def bcv_rate(db: Session = Depends(get_db)):
+    global _last_failure_at
     today = venezuela_today()
     row = db.query(ExchangeRate).filter(ExchangeRate.rate_date == today).first()
     if not row:
-        try:
-            rate = await asyncio.to_thread(fetch_official_rate)
-            row = ExchangeRate(rate_date=today, rate=rate, source="dolarapi")
-            db.add(row)
-            db.commit()
-        except IntegrityError:
-            # Otra petición guardó la tasa de hoy al mismo tiempo.
-            db.rollback()
-            row = db.query(ExchangeRate).filter(ExchangeRate.rate_date == today).first()
-        except Exception as error:  # Fuente caída o respuesta inválida
-            logger.warning("No se pudo actualizar la tasa BCV: %s", error)
-            db.rollback()
+        if _last_failure_at is not None and (time.monotonic() - _last_failure_at) < NEGATIVE_CACHE_SECONDS:
             row = db.query(ExchangeRate).order_by(ExchangeRate.rate_date.desc()).first()
+        else:
+            try:
+                rate = await asyncio.to_thread(fetch_official_rate)
+                _last_failure_at = None
+                row = ExchangeRate(rate_date=today, rate=rate, source="dolarapi")
+                db.add(row)
+                db.commit()
+            except IntegrityError:
+                # Otra petición guardó la tasa de hoy al mismo tiempo.
+                db.rollback()
+                row = db.query(ExchangeRate).filter(ExchangeRate.rate_date == today).first()
+            except Exception as error:  # Fuente caída o respuesta inválida
+                logger.warning("No se pudo actualizar la tasa BCV: %s", error)
+                db.rollback()
+                row = db.query(ExchangeRate).order_by(ExchangeRate.rate_date.desc()).first()
+                if row:
+                    _last_failure_at = time.monotonic()
     if not row:
         raise HTTPException(status_code=503, detail="La tasa BCV no está disponible por ahora.")
     return payload(row, today)

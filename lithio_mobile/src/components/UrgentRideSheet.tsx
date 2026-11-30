@@ -18,7 +18,7 @@ import { PressableScale } from './brand/PressableScale';
 import { PulseRing } from './brand/PulseRing';
 import { Sheen } from './ui/Motion';
 import { apiService, TopupMethod } from '../services/api';
-import { formatBs, useBcvRate } from '../services/rates';
+import { formatBs, formatLi, formatUsd, useBcvRate } from '../services/rates';
 import { placeName } from '../utils/text';
 import { MIN_DIAMOND_PAYMENT } from './RequestRideModal';
 import type { Driver, PaymentMethod, PresetRoute, Ride } from '../types';
@@ -188,7 +188,7 @@ export const UrgentRideSheet: React.FC<Props> = ({
       ? `${nearCount} ${nearCount === 1 ? 'moto cerca' : 'motos cerca'} · ${totalCount} en total`
       : `${totalCount} ${totalCount === 1 ? 'moto conectada' : 'motos conectadas'}`;
   const payOptions: { key: UrgentPayment; label: string; sub: string; disabled: boolean }[] = [
-    { key: 'diamantes', label: 'Li⁺ Iones', sub: ionsBlocked ?? (balance !== null ? `Saldo ${balance.toFixed(2)}` : 'Tu billetera'), disabled: Boolean(ionsBlocked) },
+    { key: 'diamantes', label: 'Li⁺ Iones', sub: ionsBlocked ?? (balance !== null ? `Saldo ${formatLi(balance)}` : 'Tu billetera'), disabled: Boolean(ionsBlocked) },
     { key: 'efectivo', label: 'Efectivo', sub: 'Al conductor', disabled: false },
     ...(canPass ? [{ key: 'pase' as const, label: 'Pase', sub: `${passes} ${passes === 1 ? 'disponible' : 'disponibles'}`, disabled: false }] : []),
   ];
@@ -228,7 +228,7 @@ export const UrgentRideSheet: React.FC<Props> = ({
                     <Text style={styles.stopName} numberOfLines={1}>{placeName(route.destination)}</Text>
                   </View>
                   <View style={styles.fareBox}>
-                    <Text style={styles.fare}>{payment === 'pase' ? 'Pase' : `${payment === 'diamantes' ? 'Li⁺' : '$'} ${route.fare.toFixed(2)}`}</Text>
+                    <Text style={styles.fare}>{payment === 'pase' ? 'Pase' : payment === 'diamantes' ? formatLi(route.fare) : formatUsd(route.fare)}</Text>
                     {payment !== 'pase' && bcv ? <Text style={styles.fareBs}>{formatBs(route.fare, bcv)}</Text> : null}
                     <Text style={styles.fareTime}>{route.minutes} min</Text>
                   </View>

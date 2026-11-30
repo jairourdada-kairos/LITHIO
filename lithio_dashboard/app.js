@@ -61,6 +61,11 @@ const walletList = document.getElementById('wallet-list');
 const walletSearch = document.getElementById('wallet-search');
 const walletKind = document.getElementById('wallet-kind');
 const walletCount = document.getElementById('wallet-count');
+const walletSelectAll = document.getElementById('wallet-select-all');
+const walletBulkApprove = document.getElementById('wallet-bulk-approve');
+const zonesList = document.getElementById('zones-list');
+const zonesError = document.getElementById('zones-error');
+const newZoneForm = document.getElementById('new-zone-form');
 const vouchersList = document.getElementById('vouchers-list');
 const rideReceiptsList = document.getElementById('ride-receipts-list');
 const reviewsList = document.getElementById('reviews-list');
@@ -78,6 +83,21 @@ const ALERT_POLL_MS = 30000;
 const formatLi = value => `Li⁺ ${Math.abs(Number(value)).toFixed(2)}`;
 const formatBs = value => `Bs ${Number(value).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const selectedWalletIds = new Set();
+
+function syncWalletBulkUi() {
+  const visible = filteredWallet();
+  const visibleSelected = visible.filter(item => selectedWalletIds.has(item.id));
+  if (walletSelectAll) {
+    walletSelectAll.checked = visible.length > 0 && visibleSelected.length === visible.length;
+    walletSelectAll.indeterminate = visibleSelected.length > 0 && visibleSelected.length < visible.length;
+  }
+  if (walletBulkApprove) {
+    walletBulkApprove.disabled = selectedWalletIds.size === 0;
+    walletBulkApprove.textContent = `Aprobar seleccionadas (${selectedWalletIds.size})`;
+  }
+}
+
 function filteredWallet() {
   const query = (walletSearch?.value || '').trim().toLowerCase();
   const kind = walletKind?.value || '';
@@ -88,6 +108,7 @@ function filteredWallet() {
       .some(field => String(field || '').toLowerCase().includes(query));
   });
 }
+
 let alertTimer = null;
 let seenPending = null;
 const statRoutesCount = document.getElementById('stat-routes-count');
@@ -230,16 +251,21 @@ async function fetchData() {
       requestAdmin('/admin/vouchers'),
       requestAdmin('/rides/admin/receipts')
     ]);
-    // La tasa y las reseñas no deben impedir que cargue el resto del panel.
+    // La tasa, las reseñas y las zonas no deben impedir que cargue el resto del panel.
     state.bcv = await requestAdmin('/rates/bcv').catch(() => null);
     state.reviews = await requestAdmin(reviewsPath()).catch(() => []);
     state.analytics = await requestAdmin('/admin/analytics').catch(() => null);
+    state.zones = await requestAdmin('/admin/zones').catch(() => []);
 
     state.drivers = driversRes;
     state.routes = routesRes;
     state.rewards = workshopRes;
     state.applications = applicationsRes.filter(a => a.status !== 'rechazado');
     state.wallet = walletRes;
+    const activeIds = new Set(walletRes.map(item => item.id));
+    for (const id of [...selectedWalletIds]) {
+      if (!activeIds.has(id)) selectedWalletIds.delete(id);
+    }
     state.vouchers = vouchersRes;
     state.rideReceipts = receiptsRes;
     announceNewRequests();
@@ -249,6 +275,7 @@ async function fetchData() {
     renderApprovals();
     renderDrivers();
     renderRoutes();
+    renderZones();
     renderRewards();
     renderReviews();
     setApiStatus(true);
@@ -473,7 +500,12 @@ function renderApprovals() {
     : `${walletItems.length} de ${state.wallet.length}`;
   walletList.innerHTML = walletItems.length ? walletItems.map(item => `
     <div class="route-card">
-      <strong>${escapeHtml(item.label)} · ${formatLi(item.amount)}</strong>
+      <div class="wallet-card-head">
+        <label class="wallet-check-wrap">
+          <input type="checkbox" class="wallet-check" data-id="${Number(item.id)}" ${selectedWalletIds.has(item.id) ? 'checked' : ''} aria-label="Seleccionar movimiento ${Number(item.id)}">
+          <strong>${escapeHtml(item.label)} · ${formatLi(item.amount)}</strong>
+        </label>
+      </div>
       ${item.amount_bs != null ? `<p class="amount-bs">${formatBs(item.amount_bs)} <small>· tasa ${escapeHtml(String(item.bcv_rate))}</small></p>` : ''}
       <p>${escapeHtml(item.user_name)} · ${escapeHtml(item.user_email)}${item.friend_code ? ` · ${escapeHtml(item.friend_code)}` : ''}</p>
       ${item.reference ? `<p>${REFERENCE_LABEL[item.kind] || 'Referencia'}: ${escapeHtml(item.reference)}</p>` : ''}
@@ -514,6 +546,7 @@ function renderApprovals() {
   loadPrivateImages(vouchersList, 'img[data-voucher]', img => `/admin/vouchers/${img.dataset.voucher}/evidence`);
   loadPrivateImages(walletList, 'img[data-tx]', img => `/wallet/transactions/${img.dataset.tx}/receipt`);
   loadPrivateImages(rideReceiptsList, 'img[data-ride]', img => `/rides/${img.dataset.ride}/receipt`);
+  syncWalletBulkUi();
 }
 
 function renderDrivers() {
@@ -528,7 +561,9 @@ function renderDrivers() {
         <div class="driver-meta">
           <div class="avatar">${escapeHtml(driver.name.charAt(0).toUpperCase())}</div>
           <div>
-            <strong>${escapeHtml([driver.name, driver.last_name].filter(Boolean).join(' '))}</strong><br>
+            <strong>${escapeHtml([driver.name, driver.last_name].filter(Boolean).join(' '))}</strong>
+            ${driver.has_push === false ? '<span class="no-push-badge" title="No tiene token de notificaciones">🔕 sin notificaciones</span>' : ''}
+            <br>
             <small>★ ${Number(driver.rating_avg || 0).toFixed(1)} · ${driver.trips_count || 0} viajes</small>
           </div>
         </div>
@@ -599,6 +634,36 @@ function renderRoutes() {
       <div class="action-group">
         <button type="button" class="small-btn" data-action="edit-route" data-id="${Number(route.id)}">Editar</button>
         <button type="button" class="small-btn danger" data-action="delete-route" data-id="${Number(route.id)}">Eliminar</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function setZonesError(message) {
+  if (!zonesError) return;
+  zonesError.textContent = message || '';
+  zonesError.classList.toggle('hidden', !message);
+}
+
+function renderZones() {
+  if (!zonesList) return;
+  const zones = state.zones || [];
+  if (!zones.length) {
+    zonesList.innerHTML = emptyNote('Aún no hay zonas registradas.');
+    return;
+  }
+  zonesList.innerHTML = zones.map((zone, index) => `
+    <div class="zone-row${zone.active ? '' : ' zone-inactive'}">
+      <div class="zone-info">
+        <strong>${escapeHtml(zone.name)}</strong>
+        ${zone.active ? '' : '<span class="zone-hidden-tag">Oculta en la app</span>'}
+      </div>
+      <div class="zone-actions">
+        <button type="button" class="small-btn zone-btn" data-action="toggle-zone" data-id="${Number(zone.id)}">${zone.active ? 'Activa' : 'Inactiva'}</button>
+        <button type="button" class="small-btn zone-btn zone-arrow" data-action="zone-up" data-id="${Number(zone.id)}" ${index === 0 ? 'disabled' : ''} aria-label="Subir ${escapeHtml(zone.name)}">↑</button>
+        <button type="button" class="small-btn zone-btn zone-arrow" data-action="zone-down" data-id="${Number(zone.id)}" ${index === zones.length - 1 ? 'disabled' : ''} aria-label="Bajar ${escapeHtml(zone.name)}">↓</button>
+        <button type="button" class="small-btn zone-btn" data-action="edit-zone" data-id="${Number(zone.id)}">Editar</button>
+        <button type="button" class="small-btn zone-btn danger" data-action="delete-zone" data-id="${Number(zone.id)}">Eliminar</button>
       </div>
     </div>
   `).join('');
@@ -864,6 +929,72 @@ function handleActions(event) {
     const reward = state.rewards.find(r => r.id === id);
     if (reward) openModal('Editar servicio', 'reward', reward);
   }
+
+  if (action === 'toggle-zone') {
+    const zone = (state.zones || []).find(z => z.id === id);
+    if (!zone) return;
+    setZonesError('');
+    button.disabled = true;
+    requestAdmin(`/admin/zones/${id}`, 'PUT', { active: !zone.active })
+      .then(fetchData)
+      .catch(err => setZonesError(err.message))
+      .finally(() => { button.disabled = false; });
+    return;
+  }
+
+  if (action === 'zone-up' || action === 'zone-down') {
+    const zones = state.zones || [];
+    const index = zones.findIndex(z => z.id === id);
+    const neighborIndex = action === 'zone-up' ? index - 1 : index + 1;
+    if (index < 0 || neighborIndex < 0 || neighborIndex >= zones.length) return;
+    const current = zones[index];
+    const neighbor = zones[neighborIndex];
+    const currentOrder = Number(current.sort_order);
+    const neighborOrder = Number(neighbor.sort_order);
+    const nextCurrentOrder = currentOrder === neighborOrder ? neighborIndex : neighborOrder;
+    const nextNeighborOrder = currentOrder === neighborOrder ? index : currentOrder;
+    setZonesError('');
+    button.disabled = true;
+    Promise.all([
+      requestAdmin(`/admin/zones/${current.id}`, 'PUT', { sort_order: nextCurrentOrder }),
+      requestAdmin(`/admin/zones/${neighbor.id}`, 'PUT', { sort_order: nextNeighborOrder }),
+    ])
+      .then(fetchData)
+      .catch(err => setZonesError(err.message))
+      .finally(() => { button.disabled = false; });
+    return;
+  }
+
+  if (action === 'edit-zone') {
+    const zone = (state.zones || []).find(z => z.id === id);
+    if (!zone) return;
+    const nextName = prompt('Nombre de la zona (2 a 80 caracteres):', zone.name);
+    if (nextName === null) return;
+    const trimmed = nextName.trim();
+    if (trimmed.length < 2 || trimmed.length > 80) {
+      setZonesError('El nombre de la zona debe tener entre 2 y 80 caracteres.');
+      return;
+    }
+    setZonesError('');
+    button.disabled = true;
+    requestAdmin(`/admin/zones/${id}`, 'PUT', { name: trimmed })
+      .then(fetchData)
+      .catch(err => setZonesError(err.message))
+      .finally(() => { button.disabled = false; });
+    return;
+  }
+
+  if (action === 'delete-zone') {
+    const zone = (state.zones || []).find(z => z.id === id);
+    if (!zone) return;
+    if (!confirm(`¿Eliminar la zona «${zone.name}»?\n\nSugerencia: es mejor desactivarla en su lugar, porque los conductores pueden tenerla guardada.`)) return;
+    setZonesError('');
+    button.disabled = true;
+    requestAdmin(`/admin/zones/${id}`, 'DELETE')
+      .then(fetchData)
+      .catch(err => setZonesError(err.message))
+      .finally(() => { button.disabled = false; });
+  }
 }
 
 async function updateAdminProfile(event) {
@@ -957,3 +1088,71 @@ getFirebaseConfig().catch((error) => {
 // Filtros de la billetera: se aplican sin volver a pedir datos al servidor.
 walletSearch?.addEventListener('input', renderApprovals);
 walletKind?.addEventListener('change', renderApprovals);
+
+walletList?.addEventListener('change', (event) => {
+  const checkbox = event.target.closest('.wallet-check');
+  if (!checkbox) return;
+  const id = Number(checkbox.dataset.id);
+  if (checkbox.checked) selectedWalletIds.add(id);
+  else selectedWalletIds.delete(id);
+  syncWalletBulkUi();
+});
+
+walletSelectAll?.addEventListener('change', () => {
+  const visible = filteredWallet();
+  if (walletSelectAll.checked) {
+    visible.forEach(item => selectedWalletIds.add(item.id));
+  } else {
+    visible.forEach(item => selectedWalletIds.delete(item.id));
+  }
+  renderApprovals();
+});
+
+walletBulkApprove?.addEventListener('click', async () => {
+  const ids = [...selectedWalletIds];
+  if (!ids.length) return;
+  const byId = new Map(state.wallet.map(item => [item.id, item]));
+  const totalLi = ids.reduce((sum, id) => sum + Math.abs(Number(byId.get(id)?.amount || 0)), 0);
+  if (!confirm(`¿Aprobar ${ids.length} movimiento(s) por un total de ${formatLi(totalLi)}?`)) return;
+
+  walletBulkApprove.disabled = true;
+  try {
+    const resp = await requestAdmin('/admin/wallet/bulk', 'POST', { ids, action: 'aprobar', note: null });
+    const results = resp.results || [];
+    const okCount = results.filter(r => r.ok).length;
+    const failed = results.filter(r => !r.ok);
+    const lines = [`Aprobados: ${okCount} de ${results.length}.`];
+    if (failed.length) {
+      lines.push('Con error:');
+      failed.forEach(f => lines.push(`- #${f.id}: ${f.detail || 'Error desconocido'}`));
+    }
+    selectedWalletIds.clear();
+    alert(lines.join('\n'));
+    await fetchData();
+  } catch (error) {
+    showError(error);
+    syncWalletBulkUi();
+  }
+});
+
+newZoneForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const formData = new FormData(newZoneForm);
+  const name = String(formData.get('name') || '').trim();
+  if (name.length < 2 || name.length > 80) {
+    setZonesError('El nombre de la zona debe tener entre 2 y 80 caracteres.');
+    return;
+  }
+  setZonesError('');
+  const submitBtn = newZoneForm.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    await requestAdmin('/admin/zones', 'POST', { name });
+    newZoneForm.reset();
+    await fetchData();
+  } catch (error) {
+    setZonesError(error instanceof Error ? error.message : 'No se pudo crear la zona.');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});

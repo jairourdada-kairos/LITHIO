@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from .. import crypto, validation
 from ..database import get_db
 from ..models import User, phone_fingerprint
-from ..rate_limit import rate_limit_by_ip
+from ..rate_limit import _hit, rate_limit_by_ip
 
 router = APIRouter(prefix="/api/auth", tags=["recuperacion"])
 # Cuentas creadas desde el panel sin correo real: no pueden recibir el enlace.
@@ -103,6 +103,10 @@ def recover_account(data: RecoverIn, db: Session = Depends(get_db)):
             detail="Tu cuenta no tiene un correo donde enviar el enlace. Pide al administrador de LITHIO que te ayude.",
         )
     for user in reachable:
+        try:
+            _hit("recuperacion_correo", user.email.strip().lower(), 3, 1800)
+        except HTTPException:
+            continue
         send_password_reset(user.email)
     masked = [mask_email(user.email) for user in reachable]
     # masked_email: lo leen las versiones de la app anteriores a la lista.

@@ -254,6 +254,7 @@ def list_all_drivers(db: Session = Depends(get_db)):
             **application_payload(profile.user, profile),
             "phone": profile.user.phone,
             "is_available": bool(profile.is_available),
+            "has_push": bool(profile.user.push_token),
             "rating_avg": profile.rating_avg,
             "trips_count": profile.trips_count,
         }

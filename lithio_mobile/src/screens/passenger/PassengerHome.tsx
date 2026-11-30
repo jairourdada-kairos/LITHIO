@@ -26,6 +26,7 @@ import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import type { AuthUser } from '../../services/auth';
 import type { AccountSummary } from '../../services/api';
 import type { Driver, PresetRoute, Ride } from '../../types';
+import { formatLi, formatUsd } from '../../services/rates';
 import { placeName } from '../../utils/text';
 
 interface Props {
@@ -268,7 +269,7 @@ export const PassengerHome: React.FC<Props> = ({
                 </Text>
                 <Text style={styles.suggestionTime}>{route.estimated_minutes} min</Text>
               </View>
-              <Text style={styles.suggestionFare}>${route.fare_usd.toFixed(2)}</Text>
+              <Text style={styles.suggestionFare}>{formatUsd(route.fare_usd)}</Text>
             </Pressable>
           ))}
         </View>
@@ -372,7 +373,7 @@ export const PassengerHome: React.FC<Props> = ({
         <PressableScale variant="glass" style={styles.energy} onPress={onOpenWallet} accessibilityLabel="Abrir billetera">
           <View style={styles.flex}>
             <Text style={styles.energyLabel}>Iones</Text>
-            <Text style={[styles.energyValue, { color: theme.colors.diamond }]}>Li⁺ {diamonds.toFixed(2)}</Text>
+            <Text style={[styles.energyValue, { color: theme.colors.diamond }]}>{formatLi(diamonds)}</Text>
           </View>
           <View style={styles.divider} />
           <View style={[styles.flex, styles.energyRight]}>
