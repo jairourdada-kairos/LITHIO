@@ -192,13 +192,14 @@ Este documento resume la auditoría del 30 de noviembre y propone los cambios po
 
 ## 4. Preparación del stand
 
-### 4.1 Modo demo fiable (P0)
+### 4.1 Prueba en vivo con cuentas reales (decisión de Jairo, 30/11)
 
-- **Cuentas:** una cuenta de pasajero demo y 2 conductores demo. Jairo las crea e inicia sesión; yo nunca escribo contraseñas.
-- **Marca `is_demo`:** una columna nueva. Los conductores demo **solo los ven las cuentas demo**, para que los visitantes no les pidan viajes a los teléfonos del stand, y quedan fuera de las métricas.
-- **Ruta y saldo:** la ruta demo es «Stand Innova → Parque Tecnológico» con tarifa normal. La cuenta demo recibe Li⁺ con «Acreditar iones» desde el panel.
-- **Sin vencimiento:** los conductores demo no vencen por inactividad durante la demo y se mantienen conectados mientras la app esté abierta.
-- **Archivos afectados:** `models.py`, `seed.py`, `main.py` (`list_drivers` y `urgent`) y el panel (marcar una cuenta como demo).
+- No habrá cuentas demo: **los visitantes prueban LITHIO con su propio Gmail**.
+- **Qué implica:**
+  - Durante el horario del stand tiene que haber **conductores reales conectados** y en su zona.
+  - Durante el evento, el registro con Google va primero (ver O6).
+  - Las recargas se aprueban rápido desde el panel (4.4).
+- Ya no hace falta la columna `is_demo` y se elimina el Bloque E.
 
 ### 4.2 Plan B sin internet (P0, operativo)
 
@@ -291,7 +292,6 @@ Después de cada bloque se corren `tsc` y `pytest`, se hace commit y se publica:
 2. **Bloque B (P0, entrada estilo Instagram):** sección 1.
 3. **Bloque C (P0, pedido en 2 toques):** sección 2, con zonas, Urgente y favorito.
 4. **Bloque D (P0, iones primero):** sección 3.
-5. **Bloque E (P0, demo):** `is_demo` y la ruta demo (4.1).
 6. **Bloque F (P1):** O3, O4, O5, O7, O8 y la aprobación de varias recargas a la vez.
 
 Quedan 2 días y medio antes del 3 de diciembre. Si no da tiempo para todo, el orden ya marca qué se corta: primero se recortan el Bloque F y las fotos de la postulación; la cita se puede agendar por el panel.
@@ -308,4 +308,4 @@ Quedan 2 días y medio antes del 3 de diciembre. Si no da tiempo para todo, el o
    - **Sin fuente oficial** (Jairo confirma): Entrada del IVIC (Panamericana, km 11).
    - Jairo desactiva desde el panel las que no use y agrega las que falten. Las zonas solo sirven para contar quién está cerca; las tarifas siguen saliendo de las rutas.
 4. **Postulación en dos etapas** (ver sección 1).
-5. **Cuentas demo:** se explican en el punto 4.1.
+5. **Sin cuentas demo:** el público prueba la app con su propio Gmail (4.1).

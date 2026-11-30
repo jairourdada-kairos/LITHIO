@@ -17,7 +17,7 @@ import { AuthUser, loadOwnProfile } from './src/services/auth';
 import { isEmailVerificationPending, onEmailVerificationRequired } from './src/services/emailGate';
 import { onTermsRequired } from './src/services/termsGate';
 import { VerifyEmailScreen } from './src/screens/VerifyEmailScreen';
-import { claimDeviceSession, restoreSession, roleAccessError, saveSessionRole, SessionRole, signOut } from './src/services/session';
+import { claimDeviceSession, defaultRole, restoreSession, roleAccessError, saveSessionRole, SessionRole, signOut } from './src/services/session';
 import { onSessionReplaced } from './src/services/deviceSession';
 import { initApiBase } from './src/config/api';
 import { loadCachedTheme, refreshRemoteTheme } from './src/services/remoteTheme';
@@ -33,8 +33,6 @@ import { EVA_FONT } from './src/components/ui/Icon';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { PassengerSignIn } from './src/screens/PassengerSignIn';
 import { PassengerSignUp } from './src/screens/PassengerSignUp';
-import { DriverSignIn } from './src/screens/DriverSignIn';
-import { DriverSignUp } from './src/screens/DriverSignUp';
 import { PassengerApp } from './src/shells/PassengerApp';
 import { DriverApp } from './src/shells/DriverApp';
 import { SocialPrefill } from './src/services/socialAuth';
@@ -42,7 +40,7 @@ import { SocialPrefill } from './src/services/socialAuth';
 // Ningún mensaje usa alertas nativas: Alert.alert abre el diálogo de LITHIO.
 installAlertBridge();
 
-type AuthStep = 'restoring' | 'welcome' | 'passenger-signin' | 'passenger-signup' | 'driver-signin' | 'driver-signup';
+type AuthStep = 'restoring' | 'welcome' | 'passenger-signin' | 'passenger-signup';
 
 interface Session {
   user: AuthUser;
@@ -99,7 +97,6 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
   const [requiredUpdate, setRequiredUpdate] = useState<string | null | undefined>(undefined);
   // La cuenta aún no verificó su Gmail: se muestra "Verifica tu correo".
   const [verifyingEmail, setVerifyingEmail] = useState(false);
-  const [pendingRole, setPendingRole] = useState<SessionRole | null>(null);
 
   // Con permiso ya dado se registra en silencio; si nunca se preguntó, se invita con la pantalla de LITHIO.
   const setUpPush = useCallback(async () => {
@@ -168,20 +165,14 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
   // Términos nuevos con la sesión abierta: se vuelve a pedir la aceptación antes de seguir.
   useEffect(() => onTermsRequired(() => setSession((current) => (current ? { ...current, user: { ...current.user, terms_pending: true } } : current))), []);
 
-  const startSession = (role: SessionRole) => async (user: AuthUser) => {
-    const denied = roleAccessError(user, role);
-    if (denied) {
-      await signOut();
-      Alert.alert('No puedes entrar con este rol', denied);
-      return;
-    }
+  // Una sola puerta de entrada: el modo sale de la cuenta (conductor aprobado o pasajero).
+  const startSession = async (user: AuthUser) => {
     setSocialPrefill(null);
     try {
       await claimDeviceSession();
     } catch (error) {
       // Sin verificar: la sesión de Firebase se conserva para comprobarlo después.
       if (isEmailVerificationPending(error)) {
-        setPendingRole(role);
         setVerifyingEmail(true);
         return;
       }
@@ -189,10 +180,24 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
       Alert.alert('No se pudo iniciar sesión', error instanceof Error ? error.message : 'Intenta de nuevo.');
       return;
     }
-    await saveSessionRole(role);
+    const role = defaultRole(user);
+    await saveSessionRole(role, user);
     setSession({ user, role });
     void setUpPush();
   };
+
+  // Cambia entre modo pasajero y modo conductor sin cerrar sesión.
+  const switchMode = useCallback(async () => {
+    if (!session) return;
+    const next: SessionRole = session.role === 'conductor' ? 'pasajero' : 'conductor';
+    const denied = roleAccessError(session.user, next);
+    if (denied) {
+      Alert.alert('Todavía no puedes conducir', denied);
+      return;
+    }
+    await saveSessionRole(next, session.user);
+    setSession({ ...session, role: next });
+  }, [session]);
 
   // Política de sesión única: si la cuenta se abre en otro dispositivo, este sale.
   useEffect(
@@ -231,8 +236,7 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
         setAuthStep('welcome');
         return;
       }
-      const role: SessionRole = pendingRole ?? (authStep.startsWith('driver') ? 'conductor' : 'pasajero');
-      await startSession(role)(user);
+      await startSession(user);
     } catch (error) {
       if (!isEmailVerificationPending(error)) {
         Alert.alert('No se pudo iniciar sesión', error instanceof Error ? error.message : 'Intenta de nuevo.');
@@ -243,14 +247,12 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
   const renderScreen = () => {
     if (requiredUpdate !== undefined) return <UpdateRequiredScreen downloadUrl={requiredUpdate} />;
     if (verifyingEmail && !session) {
-      const driver = pendingRole === 'conductor' || (!pendingRole && authStep.startsWith('driver'));
       return (
         <VerifyEmailScreen
-          accent={driver ? theme.colors.secondary : theme.colors.primary}
+          accent={theme.colors.primary}
           onVerified={() => void finishEmailVerification()}
           onUseOtherAccount={() => {
             setVerifyingEmail(false);
-            setPendingRole(null);
             void signOut();
             setAuthStep('welcome');
           }}
@@ -269,9 +271,9 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
     }
     if (session) {
       return session.role === 'conductor' ? (
-        <DriverApp key={`d-${session.user.id}`} user={session.user} onSignOut={endSession} />
+        <DriverApp key={`d-${session.user.id}`} user={session.user} onSignOut={endSession} onSwitchMode={switchMode} />
       ) : (
-        <PassengerApp key={`p-${session.user.id}`} user={session.user} onSignOut={endSession} />
+        <PassengerApp key={`p-${session.user.id}`} user={session.user} onSignOut={endSession} onSwitchMode={switchMode} />
       );
     }
 
@@ -292,50 +294,29 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
       );
     }
 
-    if (authStep === 'driver-signin') {
-      return (
-        <DriverSignIn
-          onSuccess={startSession('conductor')}
-          onGoToSignUp={() => setAuthStep('driver-signup')}
-          onSocialSignUp={(prefill) => {
-            setSocialPrefill(prefill);
-            setAuthStep('driver-signup');
-          }}
-          onSwitchRole={() => setAuthStep('passenger-signin')}
-          onBack={() => setAuthStep('welcome')}
-        />
-      );
-    }
-
     if (authStep === 'passenger-signin') {
       return (
         <PassengerSignIn
-          onSuccess={startSession('pasajero')}
+          onSuccess={startSession}
           onGoToSignUp={() => setAuthStep('passenger-signup')}
           onSocialSignUp={(prefill) => {
             setSocialPrefill(prefill);
             setAuthStep('passenger-signup');
           }}
-          onSwitchRole={() => setAuthStep('driver-signin')}
           onBack={() => setAuthStep('welcome')}
         />
       );
     }
 
     if (authStep === 'passenger-signup') {
-      return <PassengerSignUp social={socialPrefill} onSuccess={startSession('pasajero')} onBack={leaveSignUp('passenger-signin')} />;
-    }
-
-    if (authStep === 'driver-signup') {
-      return <DriverSignUp social={socialPrefill} onSuccess={startSession('conductor')} onBack={leaveSignUp('driver-signin')} />;
+      return <PassengerSignUp social={socialPrefill} onSuccess={startSession} onBack={leaveSignUp('passenger-signin')} />;
     }
 
     return (
       <>
         <AuthScreen
-          onSelectPassenger={() => setAuthStep('passenger-signin')}
-          onSelectDriver={() => setAuthStep('driver-signin')}
           onSelectSignIn={() => setAuthStep('passenger-signin')}
+          onSelectSignUp={() => setAuthStep('passenger-signup')}
           onOpenAbout={() => setIsAboutVisible(true)}
         />
         <AboutLithioModal visible={isAboutVisible} onClose={() => setIsAboutVisible(false)} />

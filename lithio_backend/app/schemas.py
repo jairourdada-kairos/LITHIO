@@ -154,6 +154,8 @@ class UserResponse(UserBase):
     xp_level: str
     created_at: datetime
     terms_version: Optional[str] = None
+    # Estado de la postulación de conductor: "aprobado" entra en modo conductor.
+    driver_status: Optional[str] = None
 
     @computed_field
     @property

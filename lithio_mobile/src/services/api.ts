@@ -34,7 +34,7 @@ export interface DemandHours {
   current_hour: number;
 }
 
-export type VerificationStatus = 'pendiente' | 'en_revision' | 'inspeccion' | 'aprobado' | 'rechazado';
+export type VerificationStatus = 'solicitud' | 'formulario' | 'pendiente' | 'en_revision' | 'inspeccion' | 'aprobado' | 'rechazado';
 
 export interface DriverApplication {
   status: VerificationStatus;
@@ -44,6 +44,35 @@ export interface DriverApplication {
   submitted_at: string | null;
   steps: { key: VerificationStatus; done: boolean }[];
   moto: { brand_model: string; color: string; plate: string; year: number | null; helmet_provided: boolean };
+  /** Respuestas de la solicitud corta (postulación desde una cuenta de pasajero). */
+  request?: { has_own_moto: boolean; has_license: boolean; moto_brand_model: string; note: string | null } | null;
+  /** Fotos de la moto ya subidas: frente, lado y placa. */
+  photos?: MotoPhotoSlot[];
+  /** Cita de revisión que propuso el conductor (tentativa). */
+  inspection_proposed?: string | null;
+}
+
+export type MotoPhotoSlot = 'frente' | 'lado' | 'placa';
+
+export interface DriverRequestData {
+  has_own_moto: boolean;
+  has_license: boolean;
+  moto_brand_model: string;
+  note?: string;
+}
+
+export interface DriverFormData {
+  moto_brand_model: string;
+  moto_color: string;
+  plate: string;
+  moto_year?: number;
+  license_number: string;
+  helmet_provided: boolean;
+  mobile_payment_number?: string;
+  mobile_payment_bank?: string;
+  mobile_payment_id?: string;
+  binance_address?: string;
+  inspection_proposed: string;
 }
 
 export interface AdminApplication extends DriverApplication {
@@ -442,6 +471,36 @@ export const apiService = {
 
   async reportNoDrivers(): Promise<{ recorded: boolean; drivers_notified: number }> {
     const response = await authenticatedFetch(`${API_BASE}/api/demand/no-drivers`, { method: 'POST' });
+    await assertOk(response);
+    return response.json();
+  },
+
+  /** Etapa 1: el pasajero pide ser conductor con su misma cuenta. */
+  async applyToDrive(data: DriverRequestData): Promise<DriverApplication> {
+    const response = await authenticatedFetch(`${API_BASE}/api/drivers/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    await assertOk(response);
+    return response.json();
+  },
+
+  async uploadMotoPhoto(slot: MotoPhotoSlot, photo: Blob): Promise<DriverApplication> {
+    const form = new FormData();
+    form.append('photo', photo);
+    const response = await authenticatedFetch(`${API_BASE}/api/drivers/me/application/photos/${slot}`, { method: 'POST', body: form });
+    await assertOk(response);
+    return response.json();
+  },
+
+  /** Etapa 2: formulario completo, cuando el administrador lo habilita. */
+  async submitDriverForm(data: DriverFormData): Promise<DriverApplication> {
+    const response = await authenticatedFetch(`${API_BASE}/api/drivers/me/application`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
     await assertOk(response);
     return response.json();
   },

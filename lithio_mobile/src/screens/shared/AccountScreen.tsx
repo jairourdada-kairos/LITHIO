@@ -46,6 +46,10 @@ interface Props {
   onOpenTutorial: () => void;
   onOpenAbout: () => void;
   onSignOut: () => void;
+  /** Cambiar entre modo pasajero y conductor (solo si la cuenta tiene los dos). */
+  onSwitchMode?: () => void;
+  /** Pasajero que aún no conduce: abre la postulación de conductor. */
+  onApplyDriver?: () => void;
 }
 
 const APPEARANCE: { mode: ThemeMode; label: string; icon: IconName }[] = [
@@ -67,6 +71,8 @@ export const AccountScreen: React.FC<Props> = ({
   onOpenReviews,
   onOpenTutorial,
   onOpenAbout,
+  onSwitchMode,
+  onApplyDriver,
   onSignOut,
 }) => {
   const { mode, setMode } = useThemeMode();
@@ -137,6 +143,10 @@ export const AccountScreen: React.FC<Props> = ({
   };
 
   const items: MenuItem[] = [
+    ...(onSwitchMode
+      ? [{ icon: 'swap-outline' as IconName, label: role === 'conductor' ? 'Cambiar a modo pasajero' : 'Cambiar a modo conductor', onPress: onSwitchMode }]
+      : []),
+    ...(onApplyDriver ? [{ icon: 'motorbike' as IconName, label: 'Quiero ser conductor', onPress: onApplyDriver }] : []),
     ...(onOpenAdmin ? [{ icon: 'shield-outline' as IconName, label: 'Administración', onPress: onOpenAdmin }] : []),
     { icon: 'credit-card-outline', label: 'Mis datos', onPress: onOpenProfile },
     ...(onOpenReviews ? [{ icon: 'star-outline' as IconName, label: 'Mis reseñas', onPress: onOpenReviews }] : []),

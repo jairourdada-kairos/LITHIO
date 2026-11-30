@@ -18,6 +18,8 @@ const state = {
 };
 
 const STATUS_LABEL = {
+  solicitud: 'Quiere ser conductor',
+  formulario: 'Llenando formulario',
   pendiente: 'Nueva',
   en_revision: 'En revisión',
   inspeccion: 'Inspección',
@@ -27,6 +29,7 @@ const STATUS_LABEL = {
 
 // Siguiente paso de una postulación: texto del botón y estado al que avanza.
 const NEXT_STEP = {
+  solicitud: { label: 'Habilitar formulario', status: 'formulario' },
   pendiente: { label: 'Iniciar revisión', status: 'en_revision' },
   en_revision: { label: 'Citar inspección', status: 'inspeccion' },
   inspeccion: { label: 'Dar luz verde', status: 'aprobado' },
@@ -344,7 +347,10 @@ function describeNew(key) {
   const [kind, id] = key.split('-');
   if (kind === 'app') {
     const app = state.applications.find(a => a.user_id === Number(id));
-    return app && ['Conductor por verificar', `${app.name} · ${app.moto.brand_model}`];
+    if (!app) return null;
+    const title = app.status === 'solicitud' ? 'Quiere ser conductor' : 'Conductor por verificar';
+    const detail = [app.name, app.moto?.brand_model || app.request?.moto_brand_model].filter(Boolean).join(' · ');
+    return [title, detail];
   }
   if (kind === 'tx') {
     const tx = state.wallet.find(w => w.id === Number(id));
@@ -418,14 +424,42 @@ function emptyNote(text) {
 function renderApprovals() {
   applicationsList.innerHTML = state.applications.length ? state.applications.map(app => {
     const next = NEXT_STEP[app.status];
+    let detailsHtml = '';
+    if (app.status === 'solicitud') {
+      const req = app.request;
+      detailsHtml = req
+        ? `
+          <p>Moto propia: ${req.has_own_moto ? 'Sí' : 'No'} · Licencia vigente: ${req.has_license ? 'Sí' : 'No'}</p>
+          ${req.moto_brand_model ? `<p>Moto: ${escapeHtml(req.moto_brand_model)}</p>` : ''}
+          ${req.note ? `<p>Nota: ${escapeHtml(req.note)}</p>` : ''}
+        `
+        : '';
+      if (app.phone || app.email) {
+        detailsHtml += `<p>${[app.phone && `Teléfono: ${escapeHtml(app.phone)}`, app.email && escapeHtml(app.email)].filter(Boolean).join(' · ')}</p>`;
+      }
+    } else if (app.status === 'formulario') {
+      detailsHtml = '<p class="empty-note">Esperando que complete su formulario en la app</p>';
+      if (app.phone || app.email) {
+        detailsHtml += `<p>${[app.phone && `Teléfono: ${escapeHtml(app.phone)}`, app.email && escapeHtml(app.email)].filter(Boolean).join(' · ')}</p>`;
+      }
+    } else {
+      const photosHtml = Array.isArray(app.photos) && app.photos.length
+        ? `<div class="moto-photos">${app.photos.map(slot => `<img class="evidence-img moto-photo" data-user="${Number(app.user_id)}" data-slot="${escapeHtml(slot)}" alt="Foto de la moto (${escapeHtml(slot)})">`).join('')}</div>`
+        : '';
+      detailsHtml = `
+        <p>${escapeHtml(app.moto?.brand_model || '—')} · ${escapeHtml(app.moto?.color || '—')} · Placa ${escapeHtml(app.moto?.plate || '—')}${app.moto?.year ? ` · ${app.moto.year}` : ''}</p>
+        <p>Cédula: ${escapeHtml(app.cedula || '—')} · Licencia: ${escapeHtml(app.license_number || '—')}</p>
+        <p>Teléfono: ${escapeHtml(app.phone || '—')} · ${escapeHtml(app.email || '—')}</p>
+        ${photosHtml}
+        ${app.inspection_proposed ? `<p>Cita propuesta: ${escapeHtml(app.inspection_proposed)}</p>` : ''}
+        ${app.inspection_date ? `<p>Cita confirmada: ${escapeHtml(app.inspection_date)}</p>` : ''}
+      `;
+    }
     return `
       <div class="route-card">
         <strong>${escapeHtml([app.name, app.last_name].filter(Boolean).join(' '))}</strong>
         <p><span class="status-badge status-pending">${escapeHtml(STATUS_LABEL[app.status] || app.status)}</span></p>
-        <p>${escapeHtml(app.moto.brand_model)} · ${escapeHtml(app.moto.color)} · Placa ${escapeHtml(app.moto.plate)}${app.moto.year ? ` · ${app.moto.year}` : ''}</p>
-        <p>Cédula: ${escapeHtml(app.cedula)} · Licencia: ${escapeHtml(app.license_number || '—')}</p>
-        <p>Teléfono: ${escapeHtml(app.phone)} · ${escapeHtml(app.email)}</p>
-        ${app.inspection_date ? `<p>Inspección: ${escapeHtml(app.inspection_date)}</p>` : ''}
+        ${detailsHtml}
         <div class="action-group">
           ${next ? `<button type="button" class="small-btn" data-action="app-advance" data-id="${Number(app.user_id)}">${escapeHtml(next.label)}</button>` : ''}
           <button type="button" class="small-btn danger" data-action="app-reject" data-id="${Number(app.user_id)}">Rechazar</button>
@@ -476,6 +510,7 @@ function renderApprovals() {
       ${ride.receipt_uploaded_at ? `<p>${escapeHtml(new Date(`${ride.receipt_uploaded_at}Z`).toLocaleString('es-VE'))}</p>` : ''}
     </div>`).join('') : emptyNote('Aún no hay comprobantes de viajes.');
 
+  loadPrivateImages(applicationsList, '.moto-photo', img => `/admin/driver-applications/${img.dataset.user}/photos/${img.dataset.slot}`);
   loadPrivateImages(vouchersList, 'img[data-voucher]', img => `/admin/vouchers/${img.dataset.voucher}/evidence`);
   loadPrivateImages(walletList, 'img[data-tx]', img => `/wallet/transactions/${img.dataset.tx}/receipt`);
   loadPrivateImages(rideReceiptsList, 'img[data-ride]', img => `/rides/${img.dataset.ride}/receipt`);
@@ -777,7 +812,10 @@ function handleActions(event) {
     if (!next) return;
     const body = { status: next.status };
     if (next.status === 'inspeccion') {
-      const date = prompt(`¿Cuándo y dónde revisarás la moto de ${app.name}?`, 'Lunes 9:00 am, estacionamiento UNC');
+      const date = prompt(
+        `¿Cuándo y dónde revisarás la moto de ${app.name}?`,
+        app.inspection_proposed || 'Lunes 9:00 am, estacionamiento UNC'
+      );
       if (!date) return;
       body.inspection_date = date;
     }

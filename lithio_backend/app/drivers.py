@@ -4,6 +4,7 @@ Un conductor se registra como postulante y solo puede recibir viajes,
 aparecer en el directorio o usar su billetera de conductor cuando el
 administrador aprueba su postulación (datos, inspección de la moto y luz verde).
 """
+import json
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -13,10 +14,16 @@ from .models import DriverProfile, User
 from .realtime import manager
 from .timeutil import utcnow
 
-VERIFICATION_STEPS = ["pendiente", "en_revision", "inspeccion", "aprobado"]
+# solicitud -> formulario: postulación desde una cuenta de pasajero (solicitud corta,
+# el administrador habilita el formulario completo). Los registros directos de
+# conductor empiezan en "pendiente" con esas dos etapas ya cumplidas.
+VERIFICATION_STEPS = ["solicitud", "formulario", "pendiente", "en_revision", "inspeccion", "aprobado"]
+MOTO_PHOTO_SLOTS = ("frente", "lado", "placa")
 VERIFICATION_STATUSES = set(VERIFICATION_STEPS) | {"rechazado"}
 
 STATUS_MESSAGES = {
+    "solicitud": "Recibimos tu solicitud. Te avisaremos cuando puedas llenar el formulario de conductor.",
+    "formulario": "¡Tu solicitud fue aceptada! Completa los datos de tu moto, sus fotos y propone tu cita de revisión.",
     "pendiente": "Recibimos tu postulación. Pronto empezaremos a revisar tus datos.",
     "en_revision": "Estamos verificando tus datos y documentos.",
     "inspeccion": "Tus datos están en orden. Te contactaremos para inspeccionar tu moto.",
@@ -45,6 +52,17 @@ def require_approved_driver(db: Session, user: User) -> DriverProfile:
     return profile
 
 
+def _json(value: str | None):
+    try:
+        return json.loads(value) if value else None
+    except ValueError:
+        return None
+
+
+def moto_photo_files(profile: DriverProfile) -> dict:
+    return _json(profile.moto_photos) or {}
+
+
 def application_payload(user: User, profile: DriverProfile) -> dict:
     status = profile.verification_status
     reached = VERIFICATION_STEPS.index(status) if status in VERIFICATION_STEPS else -1
@@ -57,6 +75,9 @@ def application_payload(user: User, profile: DriverProfile) -> dict:
         "message": STATUS_MESSAGES.get(status, ""),
         "notes": profile.verification_notes,
         "inspection_date": profile.inspection_date,
+        "inspection_proposed": profile.inspection_proposed,
+        "request": _json(profile.request_answers) or None,
+        "photos": [slot for slot in MOTO_PHOTO_SLOTS if slot in (_json(profile.moto_photos) or {})],
         "submitted_at": profile.submitted_at.isoformat() if profile.submitted_at else None,
         "reviewed_at": profile.reviewed_at.isoformat() if profile.reviewed_at else None,
         "steps": [

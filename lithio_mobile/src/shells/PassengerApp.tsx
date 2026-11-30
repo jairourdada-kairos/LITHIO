@@ -37,6 +37,8 @@ import { LevelScreen } from '../screens/shared/LevelScreen';
 import { LevelsTableScreen } from '../screens/shared/LevelsTableScreen';
 import { AdminScreen } from '../screens/admin/AdminScreen';
 import { LinksScreen } from '../screens/shared/LinksScreen';
+import { DriverRequestScreen } from '../screens/passenger/DriverRequestScreen';
+import { canDrive } from '../services/session';
 import { QuizScreen } from '../screens/shared/QuizScreen';
 import { AvatarSheet } from '../components/AvatarSheet';
 import { FALLBACK_LEVEL } from '../utils/elements';
@@ -52,14 +54,16 @@ type Overlay =
   | { type: 'admin' }
   | { type: 'links' }
   | { type: 'quiz' }
+  | { type: 'driver-apply' }
   | null;
 
 interface Props {
   user: AuthUser;
   onSignOut: () => void;
+  onSwitchMode?: () => void;
 }
 
-export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut }) => {
+export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, onSwitchMode }) => {
   // Copia local para reflejar al instante cambios como la foto de perfil.
   const [user, setUser] = useState(initialUser);
   const [avatarSheetVisible, setAvatarSheetVisible] = useState(false);
@@ -368,6 +372,9 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut }) 
     if (overlay.type === 'levels') {
       return <LevelsTableScreen accent={theme.colors.primary} onBack={() => setOverlay({ type: 'level' })} />;
     }
+    if (overlay.type === 'driver-apply') {
+      return <DriverRequestScreen user={user} onBack={() => setOverlay(null)} />;
+    }
     if (overlay.type === 'links') {
       return (
         <LinksScreen
@@ -455,6 +462,8 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut }) 
             onOpenTutorial={() => setTutorialVisible(true)}
             onOpenAbout={() => setAboutVisible(true)}
             onSignOut={onSignOut}
+            onSwitchMode={canDrive(user) ? onSwitchMode : undefined}
+            onApplyDriver={canDrive(user) ? undefined : () => setOverlay({ type: 'driver-apply' })}
           />
         );
       default:

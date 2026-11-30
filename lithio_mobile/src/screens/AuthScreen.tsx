@@ -20,9 +20,8 @@ import { PressableScale } from '../components/brand/PressableScale';
 import { LegalNotice } from '../components/LegalNotice';
 
 interface Props {
-  onSelectPassenger: () => void;
-  onSelectDriver: () => void;
   onSelectSignIn: () => void;
+  onSelectSignUp: () => void;
   onOpenAbout: () => void;
 }
 
@@ -36,7 +35,7 @@ const enter = (index: number) =>
 
 const COMMUNITY = ['UNC', 'IVIC', 'San Antonio', 'Caracas'];
 
-export const AuthScreen: React.FC<Props> = ({ onSelectPassenger, onSelectDriver, onSelectSignIn, onOpenAbout }) => {
+export const AuthScreen: React.FC<Props> = ({ onSelectSignIn, onSelectSignUp, onOpenAbout }) => {
   const insets = useSafeAreaInsets();
   return (
   <View style={styles.root}>
@@ -71,40 +70,36 @@ export const AuthScreen: React.FC<Props> = ({ onSelectPassenger, onSelectDriver,
         </Animated.View>
 
         <Animated.Text entering={enter(2)} style={styles.sectionLabel}>
-          ELIGE TU ROL
+          BIENVENIDO
         </Animated.Text>
 
         <Animated.View entering={enter(3)} style={styles.fullWidth}>
           <RoleCard
-            title="Soy Pasajero"
-            description="Pide tu viaje a conductores de confianza de la comunidad"
-            icon="book-open-outline"
+            title="Iniciar sesión"
+            description="Entra con tu cuenta y pide tu moto en segundos"
+            icon="log-in-outline"
             particle="e⁻"
             accent={theme.colors.primary}
             soft={theme.colors.primarySoft}
             line={theme.colors.primaryLine}
-            onPress={onSelectPassenger}
+            onPress={onSelectSignIn}
           />
         </Animated.View>
 
         <Animated.View entering={enter(4)} style={styles.fullWidth}>
           <RoleCard
-            title="Soy Conductor"
-            description="Recibe solicitudes, gestiona tus viajes y tus ganancias"
-            icon="motorbike"
+            title="Registrarse"
+            description="Crea tu cuenta con Gmail. ¿Tienes moto? Luego te postulas como conductor"
+            icon="person-add-outline"
             particle="p⁺"
             accent={theme.colors.secondary}
             soft={theme.colors.secondarySoft}
             line={theme.colors.secondaryLine}
-            onPress={onSelectDriver}
+            onPress={onSelectSignUp}
           />
         </Animated.View>
 
         <Animated.View entering={enter(5)} style={styles.fullWidth}>
-          <PressableScale variant="glass" style={styles.signInButton} onPress={onSelectSignIn}>
-            <Text style={styles.signInText}>Ya tengo una cuenta · Iniciar sesión</Text>
-          </PressableScale>
-
           <Pressable
             onPress={onOpenAbout}
             style={styles.aboutLink}

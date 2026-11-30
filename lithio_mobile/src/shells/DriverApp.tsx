@@ -42,9 +42,10 @@ type Tab = 'home' | 'trips' | 'wallet' | 'profile';
 interface Props {
   user: AuthUser;
   onSignOut: () => void;
+  onSwitchMode?: () => void;
 }
 
-export const DriverApp: React.FC<Props> = ({ user: initialUser, onSignOut }) => {
+export const DriverApp: React.FC<Props> = ({ user: initialUser, onSignOut, onSwitchMode }) => {
   // Copia local para reflejar al instante cambios como la foto de perfil.
   const [user, setUser] = useState(initialUser);
   const [summary, setSummary] = useState<AccountSummary | null>(null);
@@ -113,6 +114,7 @@ export const DriverApp: React.FC<Props> = ({ user: initialUser, onSignOut }) => 
       onOpenAbout={() => setAboutVisible(true)}
       onOpenTutorial={() => setTutorialVisible(true)}
       onSignOut={onSignOut}
+      onSwitchMode={onSwitchMode}
     >
       {modals}
     </ApprovedDriverApp>
@@ -130,6 +132,7 @@ interface ApprovedProps {
   onOpenAbout: () => void;
   onOpenTutorial: () => void;
   onSignOut: () => void;
+  onSwitchMode?: () => void;
   children: React.ReactNode;
 }
 
@@ -144,6 +147,7 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
   onOpenAbout,
   onOpenTutorial,
   onSignOut,
+  onSwitchMode,
   children,
 }) => {
   const [tab, setTab] = useState<Tab>('home');
@@ -301,6 +305,7 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
             onOpenTutorial={onOpenTutorial}
             onOpenAbout={onOpenAbout}
             onSignOut={onSignOut}
+            onSwitchMode={onSwitchMode}
           />
         );
       default:

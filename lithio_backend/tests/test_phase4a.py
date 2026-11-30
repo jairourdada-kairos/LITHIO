@@ -47,7 +47,7 @@ def test_new_driver_waits_for_admin_approval(client):
 
     application = client.get("/api/drivers/me/application", headers=headers).json()
     assert application["status"] == "pendiente"
-    assert [step["done"] for step in application["steps"]] == [True, False, False, False]
+    assert [step["done"] for step in application["steps"]] == [True, True, True, False, False, False]
 
     # Mientras está en revisión no aparece ni puede conectarse ni retirar.
     assert all(d["user_id"] != driver_id for d in client.get("/api/drivers", headers=headers).json())
@@ -73,7 +73,7 @@ def test_new_driver_waits_for_admin_approval(client):
         headers=ADMIN,
     ).json()
     assert inspection["inspection_date"].startswith("Lunes")
-    assert [step["done"] for step in inspection["steps"]] == [True, True, True, False]
+    assert [step["done"] for step in inspection["steps"]] == [True, True, True, True, True, False]
 
     approved = client.put(f"/api/admin/driver-applications/{driver_id}", json={"status": "aprobado"}, headers=ADMIN)
     assert approved.json()["status"] == "aprobado"

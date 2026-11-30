@@ -26,6 +26,8 @@ type Section = 'drivers' | 'wallet' | 'vouchers' | 'routes';
 const SECTION_LABEL: Record<Section, string> = { drivers: 'Postulaciones', wallet: 'Billetera', vouchers: 'Vales', routes: 'Rutas' };
 
 const STATUS_LABEL: Record<VerificationStatus, string> = {
+  solicitud: 'Quiere ser conductor',
+  formulario: 'Llenando formulario',
   pendiente: 'Nueva',
   en_revision: 'En revisión',
   inspeccion: 'Inspección',

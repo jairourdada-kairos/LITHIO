@@ -54,6 +54,12 @@ class User(Base):
 
     # Relaciones
     driver_profile = relationship("DriverProfile", back_populates="user", uselist=False)
+
+    @property
+    def driver_status(self) -> str | None:
+        """Estado de la postulación de conductor (la app elige el modo al entrar)."""
+        return self.driver_profile.verification_status if self.driver_profile else None
+
     passenger_rides = relationship("Ride", back_populates="passenger", foreign_keys="Ride.passenger_id")
     driver_rides = relationship("Ride", back_populates="driver", foreign_keys="Ride.driver_id")
 
@@ -75,6 +81,11 @@ class DriverProfile(Base):
     verification_status = Column(String, default="pendiente", nullable=False)
     verification_notes = Column(Text, nullable=True)  # Mensaje del administrador al conductor
     inspection_date = Column(String, nullable=True)  # Cita para la inspección de la moto
+    # Postulación desde una cuenta de pasajero (dos etapas): respuestas de la solicitud
+    # corta, fotos de la moto (JSON {lado: archivo}) y la cita que propone el conductor.
+    request_answers = Column(Text, nullable=True)
+    moto_photos = Column(Text, nullable=True)
+    inspection_proposed = Column(String, nullable=True)
     license_number = Column(EncryptedString, nullable=True)
     moto_year = Column(Integer, nullable=True)
     submitted_at = Column(DateTime, default=utcnow)

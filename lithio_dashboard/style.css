@@ -434,6 +434,29 @@ button, input, select { font: inherit; }
   background: rgba(0, 0, 0, 0.25);
   margin: 8px 0;
 }
+.moto-photos {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.moto-photo {
+  width: 96px;
+  height: 96px;
+  margin: 0;
+  object-fit: cover;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.route-card .action-group {
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+.route-card .action-group .small-btn {
+  flex: 1 1 0;
+  max-width: 180px;
+  text-align: center;
+}
 .status-pending {
   background: rgba(255, 200, 87, 0.15);
   color: #FFC857;

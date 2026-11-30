@@ -122,6 +122,8 @@ export interface AuthUser {
   terms_version?: string | null;
   /** Debe aceptar los Términos vigentes antes de usar la app. */
   terms_pending?: boolean;
+  /** Postulación de conductor: solicitud, formulario, pendiente, en_revision, inspeccion, aprobado, rechazado. */
+  driver_status?: string | null;
 }
 
 /** Campos obligatorios para pasajeros y conductores (ver backend schemas.RegistrationFields). */
