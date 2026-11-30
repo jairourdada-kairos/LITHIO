@@ -175,7 +175,8 @@ def get_wallet(user: User = Depends(get_current_user), db: Session = Depends(get
         "fund": fund_stats(db),
         "pago_movil": pago_movil_destination(db),
         "binance_pay": binance_pay_destination(),
-        "ride_passes": user.ride_passes or 0,
+        "ride_passes": wallet.active_passes(db, user.id),
+        "passes_expire_at": wallet.next_pass_expiry(db, user.id),
     }
 
 

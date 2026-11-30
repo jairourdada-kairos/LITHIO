@@ -10,6 +10,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, ScrollView, Pressable, TextInput, Image, Alert } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Icon } from './ui/Icon';
 import { theme, themed } from '../constants/theme';
 import { PressableScale } from './brand/PressableScale';
@@ -17,7 +18,7 @@ import { ScreenTitle, SectionLabel } from './ui/Decor';
 import { hapticSuccess } from '../services/haptics';
 import { Reveal, SkeletonCard } from './ui/Motion';
 import { apiService, FeCombo, FeStore, GradeVoucher } from '../services/api';
-import { formatLi } from '../services/rates';
+import { formatLi, formatShortDate } from '../services/rates';
 import { TAB_BAR_HEIGHT } from './nav/BottomTabBar';
 import { photoFormValue, pickDocumentPhoto } from '../services/avatar';
 import { WalletFeIntroModal } from './TutorialModal';
@@ -124,7 +125,7 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
     }
     Alert.alert(
       combo.title,
-      `Pagarás ${formatLi(combo.price)} de tu billetera y recibirás ${combo.passes} pases al instante. Cada pase es un viaje en rutas internas (dentro del IVIC).`,
+      `Pagarás ${formatLi(combo.price)} de tu billetera y recibirás ${combo.passes} pases al instante. Vencen en 1 mes; los que no uses se pierden. Cada pase es un viaje en rutas internas (dentro del IVIC).`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -137,7 +138,10 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
               const result = await apiService.buyCombo(combo.id);
               await load();
               hapticSuccess();
-              Alert.alert('¡Combo listo!', `Ya tienes ${result.ride_passes} pases. Úsalos al confirmar un viaje en rutas internas.`);
+              Alert.alert(
+                '¡Combo listo!',
+                `Ya tienes ${result.ride_passes} pases.${result.passes_expire_at ? ` Vencen el ${formatShortDate(result.passes_expire_at)}.` : ''}`,
+              );
             } catch (error) {
               const msg = error instanceof Error ? error.message : 'Intenta de nuevo.';
               setErrorMessage(msg);
@@ -230,12 +234,24 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                   <Text style={styles.tileLabel}>Pases</Text>
                 </View>
               </View>
+              {(store.pass_packs ?? []).length > 0 ? (
+                <View style={styles.packChips}>
+                  {(store.pass_packs ?? []).map((pack) => (
+                    <View key={pack.id} style={styles.packChip}>
+                      <MaterialCommunityIcons name="clock-outline" size={14} color={theme.colors.primary} />
+                      <Text style={styles.packChipText}>
+                        Vence el {formatShortDate(pack.expires_at)} · quedan {pack.remaining}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
               {(store.combos ?? []).length > 0 ? (
                 <>
                   <SectionLabel color={theme.colors.gold} style={styles.section}>COMBOS de viajes</SectionLabel>
                   <Text style={styles.muted}>
-                    Paga con iones y recibe tus pases al instante. Cada pase es un viaje en rutas internas (dentro del IVIC).
+                    Paga con iones y recibe tus pases al instante. Cada combo dura 1 mes: úsalo en rutas internas (dentro del IVIC).
                   </Text>
                   <View style={styles.comboRow}>
                     {(store.combos ?? []).map((combo, index) => (
@@ -261,6 +277,9 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                           {diamonds < combo.price
                             ? `Te faltan ${formatLi(combo.price - diamonds)}`
                             : `${formatLi(combo.price / combo.passes)} por viaje`}
+                        </Text>
+                        <Text style={styles.comboValidity}>
+                          Vigencia: {combo.valid_days === 30 ? '1 mes' : `${combo.valid_days} días`}
                         </Text>
                       </PressableScale>
                       </Reveal>
@@ -423,6 +442,34 @@ const styles = themed(() => ({
     fontFamily: theme.fonts.medium,
     fontSize: 12,
     color: theme.colors.textSecondary,
+  },
+  packChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  packChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.primarySoft,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryLine,
+  },
+  packChipText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 12,
+    color: theme.colors.primary,
+  },
+  comboValidity: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 11,
+    color: theme.colors.textMuted,
+    marginTop: 2,
   },
   skeletons: {
     gap: 10,

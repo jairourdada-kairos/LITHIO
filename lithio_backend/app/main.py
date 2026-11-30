@@ -1170,7 +1170,7 @@ def validate_ride_payment(
             raise HTTPException(status_code=400, detail="Los pases de combo solo sirven en rutas internas (dentro del IVIC).")
         if coupon:
             raise HTTPException(status_code=400, detail="Un pase de combo no se combina con cupones.")
-        if (passenger.ride_passes or 0) < 1:
+        if wallet_service.active_passes(db, passenger.id) < 1:
             raise HTTPException(status_code=400, detail="No tienes pases de viaje. Compra un combo en la Tienda Fe.")
     # round() y no to_cents(): con un cupón del 100 % la tarifa es 0 y to_cents la rechaza con otro mensaje.
     if payment_method == "diamantes" and round(fare * 100) < wallet_service.MIN_RIDE_PAYMENT_CENTS:

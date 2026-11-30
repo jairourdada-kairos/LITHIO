@@ -40,11 +40,13 @@ MAX_EVIDENCE_BYTES = 4 * 1024 * 1024
 # completa en iones y la diferencia la pone LITHIO como promoción.
 # AQUÍ se pueden EDITAR (título, pases y precio en iones), AÑADIR (copia una línea) o ELIMINAR.
 # No cambies el "id" de un combo ya publicado.
+PASS_VALID_DAYS = 30  # AQUÍ se cambia cuántos días dura un combo
+
 COMBOS = [
     {"id": "combo-5", "title": "5 viajes internos", "passes": 5, "price": 6.0},
     {"id": "combo-10", "title": "10 viajes internos", "passes": 10, "price": 10.0},
     {"id": "combo-20", "title": "20 viajes internos", "passes": 20, "price": 20.0},
-    {"id": "combo-30", "title": "30 viajes internos", "passes": 30, "price": 30.0},
+    {"id": "combo-30", "title": "30 viajes internos", "passes": 30, "price": 25.0},
 ]
 
 
@@ -118,8 +120,10 @@ def store(user: User = Depends(get_current_user), db: Session = Depends(get_db))
         "store_discount": user_z(user) >= STORE_DISCOUNT_LEVEL,
         "coupons": [coupon_payload(c) for c in coupons],
         "vouchers": [voucher_payload(v) for v in vouchers],
-        "combos": COMBOS,
-        "ride_passes": user.ride_passes or 0,
+        "combos": [{**c, "valid_days": PASS_VALID_DAYS} for c in COMBOS],
+        "ride_passes": wallet_service.active_passes(db, user.id),
+        "passes_expire_at": wallet_service.next_pass_expiry(db, user.id),
+        "pass_packs": wallet_service.pass_packs_payload(db, user.id),
         "diamonds": wallet_service.as_diamonds(user.diamonds_cents or 0),
     }
 
@@ -137,14 +141,11 @@ def buy_combo(data: ComboIn, user: User = Depends(get_current_user), db: Session
     # Con la fila bloqueada: dos compras a la vez no pueden gastar el mismo saldo.
     buyer = wallet_service.lock_user(db, user.id)
     wallet_service.record(db, buyer, "combo", -wallet_service.to_cents(combo["price"]), note=combo["title"])
-    db.query(User).filter(User.id == buyer.id).update(
-        {User.ride_passes: func.coalesce(User.ride_passes, 0) + combo["passes"]},
-        synchronize_session=False,
-    )
-    db.refresh(buyer)
+    wallet_service.grant_pass_pack(db, buyer, combo["id"], combo["passes"], days=PASS_VALID_DAYS)
     db.commit()
     return {
-        "ride_passes": buyer.ride_passes,
+        "ride_passes": wallet_service.active_passes(db, buyer.id),
+        "passes_expire_at": wallet_service.next_pass_expiry(db, buyer.id),
         "diamonds": wallet_service.as_diamonds(buyer.diamonds_cents or 0),
     }
 

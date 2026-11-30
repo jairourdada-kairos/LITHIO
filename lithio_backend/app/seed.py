@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from .database import SessionLocal, engine, Base
 from .drivers import OPEN_RIDE_STATUSES
-from .models import User, DriverProfile, Ride, Review, Route, WorkshopReward, Zone, phone_fingerprint
+from .models import PassPack, User, DriverProfile, Ride, Review, Route, WorkshopReward, Zone, phone_fingerprint
 from .links_service import RIDE_FE, assign_friend_code, award_fe
 from sqlalchemy import inspect, text
 from .crypto import encrypt, is_encrypted
+from .timeutil import utcnow
 
 # RUTAS INICIALES. AQUÍ se pueden EDITAR (origen, destino, precio en dólares y minutos),
 # AÑADIR (copia un bloque de { hasta },) o ELIMINAR (borra el bloque).
@@ -150,6 +153,7 @@ ADDED_COLUMNS = {
         "offered_at": "TIMESTAMP",
         "pickup_zone": "VARCHAR",
         "tried_driver_ids": "TEXT",
+        "pass_pack_id": "INTEGER",
     },
     "wallet_transactions": {
         "receipt_file": "VARCHAR",
@@ -300,10 +304,32 @@ def sync_legacy_copy(db):
             user.xp_level = user.xp_level.replace("UNC", "LITHIO")
     db.commit()
 
+def migrate_legacy_ride_passes(db):
+    """Convierte User.ride_passes heredados en paquetes con vigencia de 30 días (idempotente)."""
+    now = utcnow()
+    users = db.query(User).filter(User.ride_passes > 0).all()
+    if not users:
+        return
+    for user in users:
+        db.add(
+            PassPack(
+                user_id=user.id,
+                combo_id="anterior",
+                total=user.ride_passes,
+                remaining=user.ride_passes,
+                purchased_at=now,
+                expires_at=now + timedelta(days=30),
+            )
+        )
+        user.ride_passes = 0
+    db.commit()
+
+
 def seed_database():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     ensure_columns(db)
+    migrate_legacy_ride_passes(db)
     migrate_plaintext_columns(db)
     backfill_user_fields(db)
     backfill_driver_fe(db)

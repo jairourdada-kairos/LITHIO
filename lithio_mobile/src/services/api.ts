@@ -193,6 +193,8 @@ export interface FeStore {
   combos: FeCombo[];
   /** Pases de viaje disponibles (rutas internas). */
   ride_passes: number;
+  passes_expire_at: string | null;
+  pass_packs: { id: number; combo_id: string; total: number; remaining: number; expires_at: string }[];
   diamonds: number;
 }
 
@@ -201,6 +203,7 @@ export interface FeCombo {
   title: string;
   passes: number;
   price: number;
+  valid_days: number;
 }
 
 export interface AdminVoucher extends GradeVoucher {
@@ -260,6 +263,7 @@ export interface WalletInfo {
   pago_movil: PagoMovilDestination | null;
   binance_pay: BinancePayDestination | null;
   ride_passes: number;
+  passes_expire_at?: string | null;
 }
 
 export type BondType = 'nuevo' | 'iónico' | 'covalente';
@@ -740,7 +744,7 @@ export const apiService = {
   },
 
   /** Compra un combo con diamantes: los pases se acreditan al instante. */
-  async buyCombo(comboId: string): Promise<{ ride_passes: number; diamonds: number }> {
+  async buyCombo(comboId: string): Promise<{ ride_passes: number; passes_expire_at: string | null; diamonds: number }> {
     return postJson('/api/fe-store/combos', { combo_id: comboId });
   },
 

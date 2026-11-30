@@ -150,6 +150,7 @@ class Ride(Base):
     offered_at = Column(DateTime, nullable=True)
     pickup_zone = Column(String, nullable=True)
     tried_driver_ids = Column(Text, nullable=True)  # JSON [ids] a los que ya se ofreció
+    pass_pack_id = Column(Integer, nullable=True)  # Paquete del que salió el pase de combo
 
     passenger = relationship("User", foreign_keys=[passenger_id], back_populates="passenger_rides")
     driver = relationship("User", foreign_keys=[driver_id], back_populates="driver_rides")
@@ -316,6 +317,19 @@ class StreakFreeze(Base):
     week_start = Column(Date, nullable=False)  # Lunes de la semana protegida (hora de Venezuela)
     fe_cost = Column(Integer, nullable=False)
     created_at = Column(DateTime, default=utcnow)
+
+
+class PassPack(Base):
+    """Paquete de pases de viaje (combo) con vigencia de 1 mes."""
+    __tablename__ = "pass_packs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    combo_id = Column(String, nullable=False)
+    total = Column(Integer, nullable=False)
+    remaining = Column(Integer, nullable=False)
+    purchased_at = Column(DateTime, default=utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
 
 
 def phone_fingerprint(phone: str | None) -> str | None:

@@ -24,14 +24,17 @@ def buy(client, combo_id="combo-10", user_id=4):
 
 def test_store_lists_combos_and_buying_credits_passes_at_once(client):
     store = client.get("/api/fe-store", headers=auth_headers(4)).json()
-    assert {"id": "combo-10", "title": "10 viajes internos", "passes": 10, "price": 10.0} in store["combos"]
+    assert {"id": "combo-10", "title": "10 viajes internos", "passes": 10, "price": 10.0, "valid_days": 30} in store["combos"]
     assert store["ride_passes"] == 0
 
     assert buy(client).status_code == 400  # Sin diamantes
     give_diamonds(client, 4, 12)
     bought = buy(client)
     assert bought.status_code == 200, bought.text
-    assert bought.json() == {"ride_passes": 10, "diamonds": 2.0}
+    bought_json = bought.json()
+    assert bought_json["ride_passes"] == 10
+    assert bought_json["diamonds"] == 2.0
+    assert bought_json["passes_expire_at"] is not None
     assert balance(client, 4) == 2
     history = client.get("/api/wallet", headers=auth_headers(4)).json()["transactions"]
     assert history[0]["kind"] == "combo" and history[0]["amount"] == -10.0

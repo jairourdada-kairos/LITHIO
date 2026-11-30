@@ -163,12 +163,12 @@ def test_atomic_wallet_approve_and_reject_prevent_double_processing_on_sqlite(cl
 
 def test_atomic_ride_pass_prevents_double_hold_on_sqlite(client):
     db_a, db_b = session(), session()
-    db_a.get(User, 4).ride_passes = 1
+    user_a = db_a.get(User, 4)
+    wallet_service.grant_pass_pack(db_a, user_a, "combo-5", 1)
     ride = Ride(passenger_id=4, driver_id=1, origin="UNC", destination="BIBLIOTECA", fare_amount=1.5)
     db_a.add(ride)
     db_a.commit()
 
-    user_a = db_a.get(User, 4)
     user_b = db_b.get(User, 4)
     wallet_service.hold_ride_pass(db_a, user_a, ride)
     db_a.commit()
@@ -176,7 +176,7 @@ def test_atomic_ride_pass_prevents_double_hold_on_sqlite(client):
     with pytest.raises(HTTPException) as exc:
         wallet_service.hold_ride_pass(db_b, user_b, ride)
     assert exc.value.status_code == 400
-    assert session().get(User, 4).ride_passes == 0
+    assert wallet_service.active_passes(session(), 4) == 0
 
 
 @pytest.mark.parametrize("bad_amount", [0, -0.01, -50, float("nan"), float("inf"), float("-inf"), True, False, "abc"])

@@ -3,7 +3,7 @@ import { Text, View, Modal, ScrollView } from 'react-native';
 import { theme, themed } from '../constants/theme';
 import { Driver, PaymentMethod } from '../types';
 import { apiService, FeCoupon, TopupMethod } from '../services/api';
-import { formatBs, formatLi, formatUsd, useBcvRate } from '../services/rates';
+import { formatBs, formatLi, formatShortDate, formatUsd, useBcvRate } from '../services/rates';
 import { PressableScale } from './brand/PressableScale';
 
 /** Mínimo para pagar un viaje con iones (igual que en el servidor). */
@@ -53,6 +53,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<PaymentChoice>('diamantes');
   const [moreOpen, setMoreOpen] = useState(false);
   const [passes, setPasses] = useState(0);
+  const [passesExpireAt, setPassesExpireAt] = useState<string | null>(null);
   const [binanceAvailable, setBinanceAvailable] = useState(false);
   const [coupons, setCoupons] = useState<FeCoupon[]>([]);
   const [couponId, setCouponId] = useState<number | undefined>(undefined);
@@ -66,6 +67,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
     setCouponId(undefined);
     setDiamonds(null);
     setPasses(0);
+    setPassesExpireAt(null);
     setSubmitting(false);
     setError(null);
     setPaymentMethod('diamantes');
@@ -76,6 +78,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
         if (cancelled) return;
         setCoupons(store.coupons.filter((c) => c.status === 'activo'));
         setPasses(store.ride_passes ?? 0);
+        setPassesExpireAt(store.passes_expire_at ?? null);
       })
       .catch(() => {
         if (!cancelled) setCoupons([]);
@@ -144,6 +147,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
           const active = store.coupons.filter((c) => c.status === 'activo');
           setCoupons(active);
           setPasses(store.ride_passes ?? 0);
+          setPassesExpireAt(store.passes_expire_at ?? null);
           if (couponId && !active.some((c) => c.id === couponId)) {
             setCouponId(undefined);
           }
@@ -284,7 +288,8 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
                 accessibilityRole="button"
               >
                 <Text style={styles.passNoteText}>
-                  🎟️ Tienes {passes} {passes === 1 ? 'pase' : 'pases'} · usar uno
+                  🎟️ Tienes {passes} {passes === 1 ? 'pase' : 'pases'}
+                  {passesExpireAt ? ` · vence ${formatShortDate(passesExpireAt)}` : ''} · usar uno
                 </Text>
               </PressableScale>
             ) : null}
@@ -338,7 +343,9 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
                   >
                     <Text style={styles.paymentIcon}>🎟️</Text>
                     <Text style={[styles.paymentText, paymentMethod === 'pase' && styles.paymentTextActive]}>Pase</Text>
-                    <Text style={styles.paymentSub}>Quedan {passes}</Text>
+                    <Text style={styles.paymentSub}>
+                      Quedan {passes}{passesExpireAt ? ` · vence ${formatShortDate(passesExpireAt)}` : ''}
+                    </Text>
                   </PressableScale>
                 ) : null}
               </View>

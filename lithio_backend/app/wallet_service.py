@@ -7,7 +7,7 @@
 - Cada cambio de saldo queda registrado en WalletTransaction en la misma
   transacción de base de datos.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import HTTPException
@@ -15,7 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .config import VENEZUELA_TZ
-from .models import Ride, User, WalletTransaction
+from .models import PassPack, Ride, User, WalletTransaction
 from .timeutil import utcnow
 
 # Límites para envíos y donaciones entre usuarios.
@@ -182,29 +182,81 @@ def _held_payment(db: Session, ride: Ride) -> WalletTransaction | None:
     ).first()
 
 
+def _active_packs_query(db: Session, user_id: int, now: datetime | None = None):
+    now = now or utcnow()
+    return (
+        db.query(PassPack)
+        .filter(PassPack.user_id == user_id, PassPack.remaining > 0, PassPack.expires_at > now)
+        .order_by(PassPack.expires_at.asc(), PassPack.id.asc())
+    )
+
+
+def active_passes(db: Session, user_id: int) -> int:
+    total = (
+        db.query(func.coalesce(func.sum(PassPack.remaining), 0))
+        .filter(PassPack.user_id == user_id, PassPack.remaining > 0, PassPack.expires_at > utcnow())
+        .scalar()
+    )
+    return int(total or 0)
+
+
+def next_pass_expiry(db: Session, user_id: int) -> str | None:
+    pack = _active_packs_query(db, user_id).first()
+    return f"{pack.expires_at.isoformat()}Z" if pack else None
+
+
+def pass_packs_payload(db: Session, user_id: int) -> list[dict]:
+    return [
+        {
+            "id": pack.id,
+            "combo_id": pack.combo_id,
+            "total": pack.total,
+            "remaining": pack.remaining,
+            "expires_at": f"{pack.expires_at.isoformat()}Z",
+        }
+        for pack in _active_packs_query(db, user_id).all()
+    ]
+
+
+def grant_pass_pack(db: Session, user: User, combo_id: str, passes: int, days: int = 30) -> PassPack:
+    now = utcnow()
+    pack = PassPack(
+        user_id=user.id,
+        combo_id=combo_id,
+        total=passes,
+        remaining=passes,
+        purchased_at=now,
+        expires_at=now + timedelta(days=days),
+    )
+    db.add(pack)
+    db.flush()
+    return pack
+
+
 def hold_ride_pass(db: Session, passenger: User, ride: Ride) -> None:
-    """Aparta un pase de combo al pedir el viaje; se gasta al completarlo."""
-    spent = (
-        db.query(User)
-        .filter(User.id == passenger.id, func.coalesce(User.ride_passes, 0) >= 1)
-        .update(
-            {User.ride_passes: func.coalesce(User.ride_passes, 0) - 1},
-            synchronize_session=False,
+    """Aparta un pase del paquete vigente que vence primero; se gasta al completarlo."""
+    now = utcnow()
+    candidates = _active_packs_query(db, passenger.id, now=now).all()
+    for pack in candidates:
+        spent = (
+            db.query(PassPack)
+            .filter(PassPack.id == pack.id, PassPack.remaining >= 1)
+            .update({PassPack.remaining: PassPack.remaining - 1}, synchronize_session=False)
         )
-    )
-    db.refresh(passenger)
-    if not spent:
-        raise HTTPException(status_code=400, detail="No tienes pases de viaje. Compra un combo en la Tienda Fe.")
-    record(
-        db,
-        passenger,
-        "pase_viaje",
-        0,
-        status="pendiente",
-        ride_id=ride.id,
-        counterpart_id=ride.driver_id,
-        note=f"{ride.origin} → {ride.destination}",
-    )
+        if spent:
+            ride.pass_pack_id = pack.id
+            record(
+                db,
+                passenger,
+                "pase_viaje",
+                0,
+                status="pendiente",
+                ride_id=ride.id,
+                counterpart_id=ride.driver_id,
+                note=f"{ride.origin} → {ride.destination}",
+            )
+            return
+    raise HTTPException(status_code=400, detail="No tienes pases de viaje. Compra un combo en la Tienda Fe.")
 
 
 def _held_pass(db: Session, ride: Ride) -> WalletTransaction | None:
@@ -257,9 +309,13 @@ def refund_ride_payment(db: Session, ride: Ride) -> None:
     used_pass = _held_pass(db, ride)
     if used_pass:
         reject(db, used_pass)
-        passenger = lock_user(db, ride.passenger_id)
-        db.query(User).filter(User.id == passenger.id).update(
-            {User.ride_passes: func.coalesce(User.ride_passes, 0) + 1},
-            synchronize_session=False,
-        )  # El pase vuelve al pasajero
-        db.refresh(passenger)
+        restored = 0
+        if ride.pass_pack_id:
+            restored = (
+                db.query(PassPack)
+                .filter(PassPack.id == ride.pass_pack_id)
+                .update({PassPack.remaining: PassPack.remaining + 1}, synchronize_session=False)
+            )
+        if not restored:
+            passenger = lock_user(db, ride.passenger_id)
+            grant_pass_pack(db, passenger, "devolucion", 1, days=30)

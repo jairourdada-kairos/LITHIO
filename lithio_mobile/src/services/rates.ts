@@ -59,3 +59,12 @@ export function formatUsd(amount: number): string {
 export function formatBs(usd: number, rate: BcvRate | null): string {
   return rate ? `Bs ${bsFormat.format(usd * rate.rate)}` : '';
 }
+
+/** "30/12": fecha corta (día/mes en hora local) para vencimientos de combos. */
+export function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}`;
+}
