@@ -4,11 +4,16 @@
  * Una tarjeta protagonista para viajar, tus saldos en una sola tarjeta y un
  * carrusel "Explora" con lo demás. Sin mapas: al pedir el viaje se eligen
  * ruta y conductor de confianza.
+ *
+ * Pedido en 2 toques (Innova): el chip «Estoy en: zona» cuenta las motos
+ * cerca, «Urgente» abre la hoja con la ruta de siempre y la tarjeta del
+ * favorito pide directo a ese conductor.
  */
 
 import React from 'react';
 import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
 import { Icon, IconName } from '../../components/ui/Icon';
+import { Avatar } from '../../components/ui/Avatar';
 import { PulseRing } from '../../components/brand/PulseRing';
 import { LithiumAtom } from '../../components/brand/LithiumAtom';
 import Animated, { Easing, FadeInDown, ReduceMotion } from 'react-native-reanimated';
@@ -20,7 +25,7 @@ import { MotoTrack, Sheen } from '../../components/ui/Motion';
 import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import type { AuthUser } from '../../services/auth';
 import type { AccountSummary } from '../../services/api';
-import type { PresetRoute, Ride } from '../../types';
+import type { Driver, PresetRoute, Ride } from '../../types';
 import { placeName } from '../../utils/text';
 
 interface Props {
@@ -28,6 +33,14 @@ interface Props {
   summary: AccountSummary | null;
   /** null: todavía no se sabe. */
   availableDrivers: number | null;
+  /** Conductores disponibles en la zona del pasajero. */
+  nearDrivers: number;
+  zone: string | null;
+  onPickZone: () => void;
+  /** Conductor favorito (con su estado actual), si tiene uno. */
+  favorite: Driver | null;
+  /** Abre la hoja Urgente; con conductor, «Pedir a Ana». */
+  onUrgent: (preferred?: Driver) => void;
   routes: PresetRoute[];
   activeRide: Ride | null;
   linksCount: number | null;
@@ -64,6 +77,11 @@ export const PassengerHome: React.FC<Props> = ({
   user,
   summary,
   availableDrivers,
+  nearDrivers,
+  zone,
+  onPickZone,
+  favorite,
+  onUrgent,
   routes,
   activeRide,
   linksCount,
@@ -186,6 +204,26 @@ export const PassengerHome: React.FC<Props> = ({
         <View style={styles.heroEdge} pointerEvents="none" />
 
         <Text style={styles.heroTitle}>¿A dónde vas hoy?</Text>
+        <Pressable
+          onPress={onPickZone}
+          style={({ pressed }) => [styles.zoneChip, pressed && styles.pressed]}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel={zone ? `Estoy en ${zone}. Cambiar zona` : 'Elegir dónde estoy'}
+        >
+          <Icon name="pin" size={15} color={theme.colors.primary} />
+          <Text style={styles.zoneChipText} numberOfLines={1}>
+            {zone ? (
+              <>
+                <Text style={styles.zoneChipLabel}>Estoy en: </Text>
+                {zone}
+              </>
+            ) : (
+              '¿Dónde estás? Elige tu zona'
+            )}
+          </Text>
+          <Icon name="chevron-down-outline" size={16} color={theme.colors.primary} />
+        </Pressable>
         {availableDrivers !== null ? (
           <View style={styles.live} accessibilityLiveRegion="polite">
             <View style={styles.liveMark}>
@@ -193,9 +231,24 @@ export const PassengerHome: React.FC<Props> = ({
               <View style={[styles.liveCore, availableDrivers === 0 && styles.liveCoreOff]} />
             </View>
             <Text style={styles.liveText}>
-              {availableDrivers === 0
-                ? 'Sin conductores disponibles ahora'
-                : `${availableDrivers} ${availableDrivers === 1 ? 'conductor disponible' : 'conductores disponibles'} ahora`}
+              {availableDrivers === 0 ? (
+                'Sin conductores conectados ahora'
+              ) : zone ? (
+                <>
+                  <Text style={[styles.liveStrong, nearDrivers > 0 && { color: theme.colors.success }]}>{nearDrivers} cerca de ti</Text>
+                  {` · ${availableDrivers} en total`}
+                </>
+              ) : (
+                `${availableDrivers} ${availableDrivers === 1 ? 'conductor disponible' : 'conductores disponibles'} ahora`
+              )}
+            </Text>
+          </View>
+        ) : null}
+        {availableDrivers === 0 ? (
+          <View style={styles.emptyBox} accessibilityRole="text">
+            <Icon name="moon-outline" size={20} color={theme.colors.textSecondary} />
+            <Text style={styles.emptyText}>
+              Ahora no hay conductores cerca. Te avisamos aquí cuando se conecte uno, o programa tu viaje y lo recibirán al conectarse.
             </Text>
           </View>
         ) : null}
@@ -219,21 +272,103 @@ export const PassengerHome: React.FC<Props> = ({
             </Pressable>
           ))}
         </View>
-        <PressableScale variant="solid" style={styles.primaryButton} onPress={() => onRequestTrip()} accessibilityLabel="Iniciar trayecto">
-          <Text style={styles.primaryButtonText}>Iniciar trayecto</Text>
-        </PressableScale>
-        <Pressable
-          onPress={() => onRequestTrip({ scheduled: true })}
-          style={styles.scheduleLink}
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Icon name="calendar-outline" size={16} color={theme.colors.primary} />
-          <Text style={styles.scheduleText}>Programar para después</Text>
-        </Pressable>
+        <View style={styles.actions}>
+          {availableDrivers === 0 ? (
+            <PressableScale
+              variant="solid"
+              containerStyle={styles.flex}
+              style={styles.primaryButton}
+              onPress={() => onRequestTrip({ scheduled: true })}
+              accessibilityLabel="Programar un viaje"
+            >
+              <View style={styles.buttonInner}>
+                <Icon name="calendar-outline" size={18} color={theme.colors.onPrimary} />
+                <Text style={styles.primaryButtonText}>Programar</Text>
+              </View>
+            </PressableScale>
+          ) : (
+            <PressableScale
+              variant="solid"
+              containerStyle={styles.flex}
+              style={styles.primaryButton}
+              onPress={() => onUrgent()}
+              accessibilityLabel="Pedir una moto urgente"
+            >
+              <View style={styles.buttonInner}>
+                <Icon name="flash" size={18} color={theme.colors.onPrimary} />
+                <Text style={styles.primaryButtonText}>Urgente</Text>
+              </View>
+            </PressableScale>
+          )}
+          <PressableScale
+            variant="glass"
+            containerStyle={styles.flex}
+            style={styles.secondaryButton}
+            onPress={() => onRequestTrip()}
+            accessibilityLabel="Elegir ruta y conductor"
+          >
+            <View style={styles.buttonInner}>
+              <Icon name="people-outline" size={18} color={theme.colors.primary} />
+              <Text style={styles.secondaryButtonText}>Elegir moto</Text>
+            </View>
+          </PressableScale>
+        </View>
+        {availableDrivers !== 0 ? (
+          <Pressable
+            onPress={() => onRequestTrip({ scheduled: true })}
+            style={styles.scheduleLink}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Icon name="calendar-outline" size={16} color={theme.colors.primary} />
+            <Text style={styles.scheduleText}>Programar para después</Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
 
-      <Animated.View entering={enter(3)}>
+      {favorite ? (
+        <Animated.View entering={enter(3)} style={[styles.favorite, favorite.is_available && styles.favoriteOn]}>
+          <View style={styles.favoriteRow}>
+            <View>
+              <Avatar name={favorite.name} uri={favorite.avatar_url} size={52} ringColor={theme.colors.gold} />
+              <View style={styles.favoriteStar}>
+                <Icon name="star" size={12} color={theme.colors.bgDark} />
+              </View>
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.favoriteLabel}>Tu conductor favorito</Text>
+              <Text style={styles.favoriteName} numberOfLines={1}>{favorite.name}</Text>
+              <View style={styles.favoriteStatus}>
+                <View style={[styles.liveCore, !favorite.is_available && styles.liveCoreOff]} />
+                <Text style={styles.favoriteStatusText} numberOfLines={1}>
+                  {favorite.is_available ? `Disponible${favorite.zone ? ` · ${favorite.zone}` : ''}` : 'No está disponible ahora'}
+                </Text>
+              </View>
+            </View>
+          </View>
+          <PressableScale
+            variant="solid"
+            accent={theme.colors.gold}
+            style={[styles.favoriteButton, !favorite.is_available && styles.favoriteButtonAlt]}
+            disabled={!favorite.is_available && !availableDrivers}
+            onPress={() => (favorite.is_available ? onUrgent(favorite) : onUrgent())}
+            accessibilityLabel={favorite.is_available ? `Pedir a ${favorite.name}` : 'Pedir otra moto urgente'}
+          >
+            <View style={styles.buttonInner}>
+              <Icon name={favorite.is_available ? 'star' : 'flash'} size={17} color={favorite.is_available ? theme.colors.bgDark : theme.colors.gold} />
+              <Text style={[styles.favoriteButtonText, !favorite.is_available && { color: theme.colors.gold }]}>
+                {favorite.is_available
+                  ? `Pedir a ${favorite.name.split(' ')[0]}`
+                  : availableDrivers
+                    ? 'Urgente con otra moto'
+                    : 'Sin motos por ahora'}
+              </Text>
+            </View>
+          </PressableScale>
+        </Animated.View>
+      ) : null}
+
+      <Animated.View entering={enter(4)}>
         <PressableScale variant="glass" style={styles.energy} onPress={onOpenWallet} accessibilityLabel="Abrir billetera">
           <View style={styles.flex}>
             <Text style={styles.energyLabel}>Iones</Text>
@@ -248,7 +383,7 @@ export const PassengerHome: React.FC<Props> = ({
         </PressableScale>
       </Animated.View>
 
-      <Animated.View entering={enter(4)}>
+      <Animated.View entering={enter(5)}>
         <SectionLabel style={styles.sectionTitle}>Explora</SectionLabel>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
           <ExploreCard
@@ -549,6 +684,153 @@ const styles = themed(() => ({
     fontFamily: theme.fonts.bold,
     fontSize: 16,
     color: theme.colors.onPrimary,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  buttonInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  secondaryButton: {
+    minHeight: 52,
+    borderRadius: theme.radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.primaryLine,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  secondaryButtonText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 16,
+    color: theme.colors.primary,
+  },
+  zoneChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    minHeight: 36,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryLine,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  zoneChipText: {
+    flexShrink: 1,
+    fontFamily: theme.fonts.bold,
+    fontSize: 14,
+    color: theme.colors.textPrimary,
+  },
+  zoneChipLabel: {
+    fontFamily: theme.fonts.medium,
+    color: theme.colors.textSecondary,
+  },
+  liveStrong: {
+    fontFamily: theme.fonts.bold,
+    color: theme.colors.textPrimary,
+  },
+  emptyBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.glassBorder,
+    backgroundColor: theme.colors.surface,
+  },
+  emptyText: {
+    flex: 1,
+    fontFamily: theme.fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.textSecondary,
+  },
+  favorite: {
+    gap: 14,
+    padding: 16,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: `${theme.colors.gold}2E`,
+    backgroundColor: theme.colors.surface,
+    backgroundImage: theme.fx.tint(theme.colors.gold),
+  },
+  favoriteOn: {
+    boxShadow: theme.fx.cardGlow(theme.colors.gold),
+    borderColor: `${theme.colors.gold}59`,
+  },
+  favoriteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  favoriteStar: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.gold,
+    borderWidth: 2,
+    borderColor: theme.colors.surfaceSolid,
+  },
+  favoriteLabel: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.colors.gold,
+  },
+  favoriteName: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 17,
+    color: theme.colors.textPrimary,
+    marginTop: 2,
+  },
+  favoriteStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  favoriteStatusText: {
+    flex: 1,
+    fontFamily: theme.fonts.medium,
+    fontSize: 13,
+    color: theme.colors.textSecondary,
+  },
+  favoriteButton: {
+    minHeight: 48,
+    borderRadius: theme.radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.gold,
+    backgroundImage: theme.fx.gloss,
+    boxShadow: theme.fx.glowOf(theme.colors.gold),
+  },
+  favoriteButtonAlt: {
+    backgroundColor: theme.colors.goldSoft,
+    backgroundImage: 'none',
+    boxShadow: 'none',
+    borderWidth: 1,
+    borderColor: `${theme.colors.gold}66`,
+  },
+  favoriteButtonText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.bgDark,
   },
   scheduleLink: {
     flexDirection: 'row',

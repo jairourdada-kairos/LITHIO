@@ -1,6 +1,6 @@
 from .database import SessionLocal, engine, Base
 from .drivers import OPEN_RIDE_STATUSES
-from .models import User, DriverProfile, Ride, Review, Route, WorkshopReward, phone_fingerprint
+from .models import User, DriverProfile, Ride, Review, Route, WorkshopReward, Zone, phone_fingerprint
 from .links_service import RIDE_FE, assign_friend_code, award_fe
 from sqlalchemy import inspect, text
 from .crypto import encrypt, is_encrypted
@@ -66,6 +66,36 @@ ROUTE_CATALOG = [
     }
 ]
 
+# ZONAS INICIALES (decisión de Jairo, 30/11). Solo se cargan si la tabla está vacía;
+# después se activan, desactivan o agregan desde el panel.
+ZONE_CATALOG = [
+    "UNC",
+    "Canchas de la UNC",
+    "Biblioteca Marcel Roche",
+    "Comedor del IVIC",
+    "Parque Tecnológico",
+    "Biomateriales",
+    "Canchas del IVIC",
+    "Entrada del IVIC (Panamericana, km 11)",
+    "Centro de Química",
+    "Centro de Ecología",
+    "Centro de Medicina Experimental",
+    "Centro de Medicina Regenerativa",
+    "Centro de Ingeniería de Materiales y Nanotecnología",
+    "Centro de Estudio de la Ciencia",
+    "Centro de Biotecnología Agrícola",
+    "Centro de Estudios Especializados en Química Medicinal",
+    "Departamento de Matemática",
+    "Centro Tecnológico y Postgrado (CEA)",
+]
+
+
+def seed_zones(db):
+    if db.query(Zone.id).first() is None:
+        db.add_all(Zone(name=name, sort_order=index) for index, name in enumerate(ZONE_CATALOG))
+        db.commit()
+
+
 def sync_route_catalog(db):
     """Replace the original demo routes once with the requested UNC catalog."""
     existing_routes = db.query(Route).all()
@@ -109,12 +139,17 @@ ADDED_COLUMNS = {
         "terms_accepted_at": "TIMESTAMP",
         "retention_push_enabled": "BOOLEAN NOT NULL DEFAULT TRUE",
         "last_retention_push_at": "TIMESTAMP",
+        "favorite_driver_id": "INTEGER",
     },
     "rides": {
         "status_log": "TEXT",
         "receipt_file": "VARCHAR",
         "receipt_uploaded_at": "TIMESTAMP",
         "driver_fe_awarded": "BOOLEAN NOT NULL DEFAULT 0",
+        "is_urgent": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "offered_at": "TIMESTAMP",
+        "pickup_zone": "VARCHAR",
+        "tried_driver_ids": "TEXT",
     },
     "wallet_transactions": {
         "receipt_file": "VARCHAR",
@@ -275,6 +310,7 @@ def seed_database():
     sync_open_ride_rewards(db)
     seed_workshop(db)
     sync_route_catalog(db)
+    seed_zones(db)
     sync_legacy_copy(db)
     recompute_driver_stats(db)
 

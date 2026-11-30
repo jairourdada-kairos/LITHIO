@@ -65,7 +65,8 @@ from .schemas import (
     AdminProfileResponse, AdminDriverResponse, AdminRouteResponse,
     ToggleAvailabilityRequest, RideCreate, RideStatusUpdate,
     RideResponse, ReviewCreate, ReviewResponse,
-    PassengerRegisterRequest, DriverRegisterRequest
+    PassengerRegisterRequest, DriverRegisterRequest,
+    FavoriteDriverRequest, UrgentRideCreate,
 )
 from .seed import ROUTE_CATALOG, seed_database
 from . import wallet_service
@@ -82,7 +83,7 @@ from .links_service import (
 from . import push_service
 from . import security_log
 from . import retention_service
-from .routers import app_version, driver_applications, fe_store, legal, links, profile, quiz, rates, recovery, retention, ride_details, theme, wallet
+from .routers import app_version, driver_applications, fe_store, legal, links, profile, quiz, rates, recovery, retention, ride_details, theme, wallet, zones
 from .timeutil import utcnow
 
 ACTIVE_RIDE_STATUSES = OPEN_RIDE_STATUSES
@@ -130,6 +131,7 @@ if "*" in cors_origins:
     raise ValueError("CORS_ALLOWED_ORIGINS no puede incluir el origen comodín.")
 
 app.include_router(wallet.router)
+app.include_router(zones.router)
 app.include_router(links.router)
 app.include_router(quiz.router)
 app.include_router(driver_applications.router)
@@ -247,6 +249,7 @@ def serialize_ride_for_socket(ride: Ride) -> dict:
         "fare_amount": ride.fare_amount,
         "points_rewarded": ride.points_rewarded,
         "created_at": ride.created_at.isoformat() if ride.created_at else None,
+        "is_urgent": bool(ride.is_urgent),
     }
 
 
@@ -1066,6 +1069,7 @@ def list_drivers(db: Session = Depends(get_db), user: User = Depends(get_current
             rating_avg=dp.rating_avg,
             trips_count=dp.trips_count,
             xp_level=dp.user.xp_level,
+            zone=dp.current_location_tag,
         ))
     return results
 
@@ -1085,7 +1089,10 @@ async def toggle_driver_availability(
             status_code=409,
             detail="Tienes un viaje en curso. Finalízalo antes de marcarte como disponible.",
         )
+    zone = zones.resolve_zone(db, req.zone)
     profile.is_available = req.is_available
+    if zone:
+        profile.current_location_tag = zone
     if req.is_available:
         # Marcarse disponible es señal de que la app está abierta.
         profile.last_seen_at = utcnow()
@@ -1095,15 +1102,112 @@ async def toggle_driver_availability(
     await manager.broadcast({
         "type": "DRIVER_AVAILABILITY_CHANGED",
         "driver_id": driver_id,
-        "is_available": req.is_available
+        "is_available": req.is_available,
+        "zone": profile.current_location_tag,
     })
 
-    return {"message": "Estado actualizado", "is_available": profile.is_available}
+    return {"message": "Estado actualizado", "is_available": profile.is_available, "zone": profile.current_location_tag}
+
+
+@app.put("/api/users/me/favorite-driver")
+def set_favorite_driver(
+    req: FavoriteDriverRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Marca (o quita, con driver_id null) al conductor favorito del pasajero."""
+    if req.driver_id is not None:
+        if req.driver_id == current_user.id:
+            raise HTTPException(status_code=400, detail="No puedes ser tu propio conductor favorito.")
+        profile = db.query(DriverProfile).filter(DriverProfile.user_id == req.driver_id).first()
+        if not is_approved(profile):
+            raise HTTPException(status_code=404, detail="Ese conductor no existe.")
+    current_user.favorite_driver_id = req.driver_id
+    db.commit()
+    return {"favorite_driver_id": current_user.favorite_driver_id}
 
 
 # -------------------------------------------------------------
 # SOLICITUD Y GESTIÓN DE VIAJES
 # -------------------------------------------------------------
+def validate_ride_payment(
+    db: Session, passenger: User, origin: str, destination: str, payment_method: str, coupon_id: int | None
+) -> tuple[float, Coupon | None]:
+    """Tarifa de la ruta (con cupón) y validación del método de pago. Lanza 400 si algo no sirve."""
+    # La tarifa sale del catálogo de rutas, nunca de lo que envía el teléfono:
+    # si no, cualquiera podría pedir un viaje a $0.01 o pagarlo casi sin iones.
+    route = (
+        db.query(Route)
+        .filter(Route.origin == origin, Route.destination == destination)
+        .first()
+    )
+    if not route:
+        # El pasajero puede invertir la ruta (BIBLIOTECA → UNC): misma tarifa y alcance que la registrada.
+        route = (
+            db.query(Route)
+            .filter(Route.origin == destination, Route.destination == origin)
+            .first()
+        )
+    if not route:
+        raise HTTPException(status_code=400, detail="Esa ruta no está disponible. Elige una de la lista.")
+    fare = round(float(route.fare_usd), 2)
+    coupon = None
+    if coupon_id is not None:
+        coupon = db.query(Coupon).filter(
+            Coupon.id == coupon_id, Coupon.user_id == passenger.id, Coupon.status == "activo"
+        ).first()
+        if not coupon:
+            raise HTTPException(status_code=400, detail="Ese cupón no está disponible.")
+        fare = round(fare * (100 - coupon.percent) / 100, 2)
+    if payment_method == "pase":
+        # Los pases de combo solo valen en rutas internas y no se combinan con cupones.
+        if (route.scope or "externa") != "interna":
+            raise HTTPException(status_code=400, detail="Los pases de combo solo sirven en rutas internas (dentro del IVIC).")
+        if coupon:
+            raise HTTPException(status_code=400, detail="Un pase de combo no se combina con cupones.")
+        if (passenger.ride_passes or 0) < 1:
+            raise HTTPException(status_code=400, detail="No tienes pases de viaje. Compra un combo en la Tienda Fe.")
+    # round() y no to_cents(): con un cupón del 100 % la tarifa es 0 y to_cents la rechaza con otro mensaje.
+    if payment_method == "diamantes" and round(fare * 100) < wallet_service.MIN_RIDE_PAYMENT_CENTS:
+        raise HTTPException(
+            status_code=400,
+            detail="El mínimo para pagar con iones es Li⁺ 0.50. Elige efectivo o Pago Móvil para este viaje.",
+        )
+    if payment_method == "diamantes" and (passenger.diamonds_cents or 0) < wallet_service.to_cents(fare):
+        raise HTTPException(status_code=400, detail="No tienes iones suficientes para este viaje. Recarga tu billetera.")
+    return fare, coupon
+
+
+async def announce_new_ride(db: Session, new_ride: Ride, driver: User, passenger: User) -> str:
+    """Avisa al conductor de una solicitud nueva (WhatsApp, push y WebSocket)."""
+    whatsapp_status = await notify_driver_whatsapp(driver, new_ride, passenger.name)
+
+    when = f" · programado {new_ride.scheduled_time}" if new_ride.is_scheduled else ""
+    push_service.notify(
+        db, driver.id, "Nueva solicitud de viaje",
+        f"{passenger.name}: {new_ride.origin} → {new_ride.destination}{when}",
+        {"type": "NEW_RIDE_REQUEST", "ride_id": new_ride.id},
+    )
+
+    # Notificar al conductor por WebSocket
+    await manager.send_personal_message(
+        {
+            "type": "NEW_RIDE_REQUEST",
+            "ride_id": new_ride.id,
+            "passenger_name": passenger.name,
+            "origin": new_ride.origin,
+            "destination": new_ride.destination,
+            "is_scheduled": new_ride.is_scheduled,
+            "scheduled_time": new_ride.scheduled_time,
+            "fare_amount": new_ride.fare_amount,
+            "payment_method": new_ride.payment_method,
+            "ride": serialize_ride_for_socket(new_ride),
+        },
+        user_id=new_ride.driver_id
+    )
+    return whatsapp_status
+
+
 @app.post("/api/rides", response_model=RideResponse, dependencies=[Depends(legal.require_current_terms), Depends(rate_limit("viajes", 10, 600))])
 async def request_ride(
     ride_data: RideCreate, 
@@ -1131,47 +1235,9 @@ async def request_ride(
         )
     if not is_approved(driver.driver_profile):
         raise HTTPException(status_code=404, detail="Pasajero o conductor no válido")
-    # La tarifa sale del catálogo de rutas, nunca de lo que envía el teléfono:
-    # si no, cualquiera podría pedir un viaje a $0.01 o pagarlo casi sin iones.
-    route = (
-        db.query(Route)
-        .filter(Route.origin == ride_data.origin, Route.destination == ride_data.destination)
-        .first()
+    fare, coupon = validate_ride_payment(
+        db, passenger, ride_data.origin, ride_data.destination, ride_data.payment_method, ride_data.coupon_id
     )
-    if not route:
-        # El pasajero puede invertir la ruta (BIBLIOTECA → UNC): misma tarifa y alcance que la registrada.
-        route = (
-            db.query(Route)
-            .filter(Route.origin == ride_data.destination, Route.destination == ride_data.origin)
-            .first()
-        )
-    if not route:
-        raise HTTPException(status_code=400, detail="Esa ruta no está disponible. Elige una de la lista.")
-    fare = round(float(route.fare_usd), 2)
-    coupon = None
-    if ride_data.coupon_id is not None:
-        coupon = db.query(Coupon).filter(
-            Coupon.id == ride_data.coupon_id, Coupon.user_id == passenger.id, Coupon.status == "activo"
-        ).first()
-        if not coupon:
-            raise HTTPException(status_code=400, detail="Ese cupón no está disponible.")
-        fare = round(fare * (100 - coupon.percent) / 100, 2)
-    if ride_data.payment_method == "pase":
-        # Los pases de combo solo valen en rutas internas y no se combinan con cupones.
-        if (route.scope or "externa") != "interna":
-            raise HTTPException(status_code=400, detail="Los pases de combo solo sirven en rutas internas (dentro del IVIC).")
-        if coupon:
-            raise HTTPException(status_code=400, detail="Un pase de combo no se combina con cupones.")
-        if (passenger.ride_passes or 0) < 1:
-            raise HTTPException(status_code=400, detail="No tienes pases de viaje. Compra un combo en la Tienda Fe.")
-    # round() y no to_cents(): con un cupón del 100 % la tarifa es 0 y to_cents la rechaza con otro mensaje.
-    if ride_data.payment_method == "diamantes" and round(fare * 100) < wallet_service.MIN_RIDE_PAYMENT_CENTS:
-        raise HTTPException(
-            status_code=400,
-            detail="El mínimo para pagar con iones es Li⁺ 0.50. Elige efectivo o Pago Móvil para este viaje.",
-        )
-    if ride_data.payment_method == "diamantes" and (passenger.diamonds_cents or 0) < wallet_service.to_cents(fare):
-        raise HTTPException(status_code=400, detail="No tienes iones suficientes para este viaje. Recarga tu billetera.")
     if ride_data.is_scheduled:
         try:
             scheduled_at = datetime.strptime(ride_data.scheduled_time or "", "%Y-%m-%d %H:%M")
@@ -1217,31 +1283,7 @@ async def request_ride(
     db.commit()
     db.refresh(new_ride)
 
-    whatsapp_status = await notify_driver_whatsapp(driver, new_ride, passenger.name)
-
-    when = f" · programado {new_ride.scheduled_time}" if new_ride.is_scheduled else ""
-    push_service.notify(
-        db, driver.id, "Nueva solicitud de viaje",
-        f"{passenger.name}: {new_ride.origin} → {new_ride.destination}{when}",
-        {"type": "NEW_RIDE_REQUEST", "ride_id": new_ride.id},
-    )
-
-    # Notificar al conductor por WebSocket
-    await manager.send_personal_message(
-        {
-            "type": "NEW_RIDE_REQUEST",
-            "ride_id": new_ride.id,
-            "passenger_name": passenger.name,
-            "origin": new_ride.origin,
-            "destination": new_ride.destination,
-            "is_scheduled": new_ride.is_scheduled,
-            "scheduled_time": new_ride.scheduled_time,
-            "fare_amount": new_ride.fare_amount,
-            "payment_method": new_ride.payment_method,
-            "ride": serialize_ride_for_socket(new_ride),
-        },
-        user_id=ride_data.driver_id
-    )
+    whatsapp_status = await announce_new_ride(db, new_ride, driver, passenger)
 
     resp = _populate_ride_driver_meta(RideResponse.model_validate(new_ride), new_ride)
     resp.passenger_name = passenger.name
@@ -1252,6 +1294,239 @@ async def request_ride(
     if ride_data.payment_method == "pago_movil":
         _populate_ride_driver_payment(resp, driver.driver_profile)
     return resp
+
+# -------------------------------------------------------------
+# PEDIDO URGENTE: el servidor elige la moto (favorito → misma zona → cualquiera)
+# -------------------------------------------------------------
+# Si el conductor no acepta en este tiempo, el pedido pasa al siguiente.
+URGENT_OFFER_TIMEOUT = timedelta(seconds=60)
+URGENT_PAYMENT_METHODS = {"diamantes", "efectivo", "pase"}
+
+
+def pick_urgent_driver(
+    db: Session, passenger_id: int, zone: str | None, favorite_id: int | None, exclude: set[int]
+) -> DriverProfile | None:
+    """Conductor libre para un pedido urgente.
+
+    Orden: el favorito, luego uno de la misma zona, luego cualquiera. Dentro de cada
+    grupo gana el que lleva más tiempo sin viaje. Solo cuentan los conectados
+    (is_reachable) y sin otra solicitud o viaje abierto."""
+    profiles = (
+        db.query(DriverProfile)
+        .join(User)
+        .options(contains_eager(DriverProfile.user))
+        .filter(
+            DriverProfile.verification_status == "aprobado",
+            DriverProfile.is_available.is_(True),
+            DriverProfile.user_id != passenger_id,
+        )
+        .all()
+    )
+    occupied = {
+        driver_id
+        for (driver_id,) in db.query(Ride.driver_id).filter(Ride.status.in_(OPEN_RIDE_STATUSES)).distinct()
+    }
+    candidates = [
+        profile for profile in profiles
+        if profile.user_id not in exclude and profile.user_id not in occupied and is_reachable(profile)
+    ]
+    if not candidates:
+        return None
+    last_trip = dict(
+        db.query(Ride.driver_id, func.max(Ride.created_at))
+        .filter(Ride.driver_id.in_([p.user_id for p in candidates]), Ride.status == "completado")
+        .group_by(Ride.driver_id)
+        .all()
+    )
+
+    def rank(profile: DriverProfile):
+        if favorite_id and profile.user_id == favorite_id:
+            group = 0
+        elif zone and profile.current_location_tag == zone:
+            group = 1
+        else:
+            group = 2
+        return (group, last_trip.get(profile.user_id) or datetime.min, profile.user_id)
+
+    return min(candidates, key=rank)
+
+
+def _known_zone(db: Session, name: str | None) -> str | None:
+    """La zona que recuerda el teléfono puede haberse desactivado: entonces se ignora."""
+    try:
+        return zones.resolve_zone(db, name)
+    except HTTPException:
+        return None
+
+
+@app.post(
+    "/api/rides/urgent",
+    response_model=RideResponse,
+    dependencies=[Depends(legal.require_current_terms), Depends(rate_limit("viajes", 10, 600))],
+)
+async def request_urgent_ride(
+    data: UrgentRideCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Pedido en 2 toques: el pasajero elige ruta y pago; el servidor elige la moto."""
+    passenger = current_user
+    if data.payment_method not in URGENT_PAYMENT_METHODS:
+        raise HTTPException(status_code=400, detail="El pedido urgente se paga con iones, efectivo o un pase de combo.")
+    zone = _known_zone(db, data.zone)
+    fare, _ = validate_ride_payment(db, passenger, data.origin, data.destination, data.payment_method, None)
+    if get_active_ride(db, passenger.id):
+        raise HTTPException(status_code=409, detail="Ya tienes un viaje activo. Finalízalo o cancélalo primero.")
+    favorite_id = data.preferred_driver_id or passenger.favorite_driver_id
+    profile = pick_urgent_driver(db, passenger.id, zone, favorite_id, set())
+    if not profile:
+        raise HTTPException(
+            status_code=409,
+            detail="Ahora no hay conductores disponibles. Programa tu viaje y te avisamos cuando se conecte uno.",
+        )
+    driver = profile.user
+    new_ride = Ride(
+        passenger_id=passenger.id,
+        driver_id=driver.id,
+        origin=data.origin,
+        destination=data.destination,
+        is_scheduled=False,
+        status="solicitado",
+        payment_method=data.payment_method,
+        fare_amount=fare,
+        points_rewarded=RIDE_FE,
+        is_urgent=True,
+        offered_at=utcnow(),
+        pickup_zone=zone,
+        tried_driver_ids=json.dumps([driver.id]),
+    )
+    log_status(new_ride, "solicitado")
+    db.add(new_ride)
+    db.flush()
+    if new_ride.payment_method == "diamantes":
+        wallet_service.hold_ride_payment(db, wallet_service.lock_user(db, passenger.id), new_ride)
+    elif new_ride.payment_method == "pase":
+        wallet_service.hold_ride_pass(db, wallet_service.lock_user(db, passenger.id), new_ride)
+    db.commit()
+    db.refresh(new_ride)
+
+    whatsapp_status = await announce_new_ride(db, new_ride, driver, passenger)
+
+    resp = _populate_ride_driver_meta(RideResponse.model_validate(new_ride), new_ride)
+    resp.passenger_name = passenger.name
+    resp.driver_name = driver.name
+    resp.whatsapp_status = whatsapp_status
+    resp.counterpart_phone = driver.phone
+    return resp
+
+
+def pass_urgent_ride(db: Session, ride_id: int, reason: str) -> list[tuple[int, dict]]:
+    """Ofrece el pedido urgente al siguiente conductor; si no queda nadie, lo cancela
+    y devuelve lo retenido. Bloquea la fila: una aceptación simultánea espera a que
+    termine y, como el conductor ya cambió, el anterior no puede aceptarlo.
+    Hace commit. Devuelve los avisos de WebSocket por enviar."""
+    ride = db.query(Ride).filter(Ride.id == ride_id).with_for_update().first()
+    if not ride or ride.status != "solicitado" or not ride.is_urgent:
+        db.rollback()
+        return []
+    old_driver_id = ride.driver_id
+    tried = set(json.loads(ride.tried_driver_ids or "[]")) | {old_driver_id}
+    passenger = ride.passenger
+    favorite_id = passenger.favorite_driver_id if passenger else None
+    nxt = pick_urgent_driver(db, ride.passenger_id, ride.pickup_zone, favorite_id, tried)
+    withdrawn_snapshot = {**serialize_ride_for_socket(ride), "status": "cancelado"}
+
+    if nxt is None:
+        claimed = (
+            db.query(Ride)
+            .filter(Ride.id == ride.id, Ride.status == "solicitado", Ride.driver_id == old_driver_id)
+            .update({Ride.status: "cancelado"}, synchronize_session=False)
+        )
+        if not claimed:
+            db.rollback()
+            return []
+        ride.status = "cancelado"
+        log_status(ride, "cancelado")
+        wallet_service.refund_ride_payment(db, ride)
+        db.commit()
+        db.refresh(ride)
+        push_service.notify(
+            db, ride.passenger_id, "No encontramos moto",
+            "Ningún conductor pudo tomar tu pedido urgente. No se te cobró nada: inténtalo en un momento.",
+            {"type": "RIDE_STATUS_UPDATED", "ride_id": ride.id},
+        )
+        message = {
+            "type": "RIDE_STATUS_UPDATED",
+            "ride_id": ride.id,
+            "new_status": "cancelado",
+            "previous_status": "solicitado",
+            "reason": "sin_conductores",
+            "fe_awarded": 0,
+            "ride": serialize_ride_for_socket(ride),
+        }
+        return [(user_id, message) for user_id in {ride.passenger_id, old_driver_id}]
+
+    claimed = (
+        db.query(Ride)
+        .filter(Ride.id == ride.id, Ride.status == "solicitado", Ride.driver_id == old_driver_id)
+        .update(
+            {
+                Ride.driver_id: nxt.user_id,
+                Ride.offered_at: utcnow(),
+                Ride.tried_driver_ids: json.dumps(sorted(tried | {nxt.user_id})),
+            },
+            synchronize_session=False,
+        )
+    )
+    if not claimed:
+        db.rollback()
+        return []
+    entries = json.loads(ride.status_log) if ride.status_log else []
+    entries.append({"status": "reasignado", "at": utcnow().isoformat(), "motivo": reason})
+    db.query(Ride).filter(Ride.id == ride.id).update({Ride.status_log: json.dumps(entries)}, synchronize_session=False)
+    db.commit()
+    db.expire_all()
+    ride = db.get(Ride, ride_id)
+    passenger_name = ride.passenger.name if ride.passenger else "Un pasajero"
+    push_service.notify(
+        db, nxt.user_id, "Pedido urgente",
+        f"{passenger_name}: {ride.origin} → {ride.destination}. Tienes 60 s para aceptarlo.",
+        {"type": "NEW_RIDE_REQUEST", "ride_id": ride.id},
+    )
+    snapshot = serialize_ride_for_socket(ride)
+    return [
+        (old_driver_id, {
+            "type": "RIDE_STATUS_UPDATED",
+            "ride_id": ride.id,
+            "new_status": "cancelado",
+            "previous_status": "solicitado",
+            "reason": "reasignado",
+            "fe_awarded": 0,
+            "ride": withdrawn_snapshot,
+        }),
+        (nxt.user_id, {
+            "type": "NEW_RIDE_REQUEST",
+            "ride_id": ride.id,
+            "passenger_name": passenger_name,
+            "origin": ride.origin,
+            "destination": ride.destination,
+            "is_scheduled": False,
+            "scheduled_time": None,
+            "fare_amount": ride.fare_amount,
+            "payment_method": ride.payment_method,
+            "ride": snapshot,
+        }),
+        (ride.passenger_id, {
+            "type": "RIDE_STATUS_UPDATED",
+            "ride_id": ride.id,
+            "new_status": "solicitado",
+            "previous_status": "solicitado",
+            "reason": "reasignado",
+            "fe_awarded": 0,
+            "ride": snapshot,
+        }),
+    ]
+
 
 @app.get("/api/rides/driver/{driver_id}/pending", response_model=List[RideResponse])
 def get_pending_rides_for_driver(
@@ -1455,6 +1730,12 @@ def expire_stale_requests() -> list[tuple[int, dict]]:
         now_venezuela = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
         candidates = db.query(Ride).filter(Ride.status == "solicitado").all()
         for candidate in candidates:
+            if candidate.is_urgent:
+                # Urgente: a los 60 s sin respuesta pasa al siguiente conductor.
+                offered = candidate.offered_at or candidate.created_at
+                if offered is not None and now_utc - offered > URGENT_OFFER_TIMEOUT:
+                    notices.extend(pass_urgent_ride(db, candidate.id, "sin_respuesta"))
+                continue
             if not _request_is_stale(candidate, now_utc, now_venezuela):
                 continue
             ride = db.query(Ride).filter(Ride.id == candidate.id).with_for_update().first()
@@ -1550,6 +1831,13 @@ async def update_ride_status(
         raise HTTPException(status_code=403, detail="Tu postulación de conductor debe estar aprobada.")
     if update.status == "aceptado" and driver_is_busy(db, ride.driver_id, exclude_ride_id=ride.id):
         raise HTTPException(status_code=409, detail="Ya tienes un viaje aceptado. Finalízalo antes de aceptar otro.")
+
+    if update.status == "rechazado" and ride.is_urgent:
+        # Un pedido urgente rechazado no muere: pasa de inmediato al siguiente conductor.
+        notices = pass_urgent_ride(db, ride.id, "rechazado")
+        for user_id, message in notices:
+            await manager.send_personal_message(message, user_id=user_id)
+        return {"message": "Pedido pasado a otro conductor", "status": "rechazado", "fe_awarded": 0}
 
     old_status = ride.status
     claimed = (

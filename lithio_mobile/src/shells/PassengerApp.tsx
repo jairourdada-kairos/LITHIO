@@ -24,6 +24,8 @@ import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { ActiveRideCard } from '../components/ActiveRideCard';
 import { RequestRideModal } from '../components/RequestRideModal';
 import { ReviewModal } from '../components/ReviewModal';
+import { UrgentRideSheet, UrgentRoute } from '../components/UrgentRideSheet';
+import { ZonePickerSheet } from '../components/ZonePickerSheet';
 import { FeStoreModal } from '../components/FeStoreModal';
 import { AboutLithioModal } from '../components/AboutLithioModal';
 import { TutorialModal, shouldShowTutorial } from '../components/TutorialModal';
@@ -42,7 +44,11 @@ import { canDrive } from '../services/session';
 import { QuizScreen } from '../screens/shared/QuizScreen';
 import { AvatarSheet } from '../components/AvatarSheet';
 import { FALLBACK_LEVEL } from '../utils/elements';
-import type { Driver, PaymentMethod, PresetRoute, ReviewSubmission } from '../types';
+import type { Driver, PaymentMethod, PresetRoute, ReviewSubmission, Ride, Zone } from '../types';
+import type { RideNotice } from '../hooks/useRideCenter';
+
+/** La zona del pasajero se recuerda en el teléfono («Estoy en: …»). */
+const zoneKey = (userId: number) => `lithio.zona.${userId}`;
 
 type Tab = 'home' | 'trips' | 'fe' | 'wallet' | 'profile';
 type Overlay =
@@ -78,7 +84,15 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
   const [refreshing, setRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [pending, setPending] = useState<{ driver: Driver; selection: TripSelection } | null>(null);
-  const [reviewTarget, setReviewTarget] = useState<{ rideId: number; driverName: string } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{ rideId: number; driverName: string; driverId?: number } | null>(null);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [zone, setZone] = useState<string | null>(null);
+  const [zonePickerVisible, setZonePickerVisible] = useState(false);
+  const [urgent, setUrgent] = useState<{ preferred: Driver | null } | null>(null);
+  const [history, setHistory] = useState<Ride[] | null>(null);
+  const [favoriteId, setFavoriteId] = useState<number | null>(initialUser.favorite_driver_id ?? null);
+  const [driverNotice, setDriverNotice] = useState<RideNotice | null>(null);
+  const lastTotalRef = useRef<number | null>(null);
   // Petición de abrir la recarga de iones (desde un viaje, la tienda o el aviso de bienvenida).
   const [recharge, setRecharge] = useState<{ method: TopupMethod; nonce: number } | null>(null);
   const [tutorialChecked, setTutorialChecked] = useState(false);
@@ -122,6 +136,28 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
 
   useEffect(() => {
     let cancelled = false;
+    apiService.getZones().then((list) => !cancelled && setZones(list)).catch(() => {});
+    AsyncStorage.getItem(zoneKey(user.id))
+      .then((saved) => !cancelled && saved && setZone(saved))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id]);
+
+  // Si el administrador desactivó la zona recordada, se olvida.
+  useEffect(() => {
+    if (zone && zones.length && !zones.some((z) => z.name === zone)) setZone(null);
+  }, [zone, zones]);
+
+  const pickZone = (name: string) => {
+    setZone(name);
+    setZonePickerVisible(false);
+    void AsyncStorage.setItem(zoneKey(user.id), name).catch(() => {});
+  };
+
+  useEffect(() => {
+    let cancelled = false;
     void loadData();
     shouldShowTutorial(user.id, 'pasajero').then((show) => {
       if (cancelled) return;
@@ -131,7 +167,13 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
     // El directorio y la billetera se actualizan en vivo.
     const unsubscribe = wsService.subscribe((msg) => {
       if (msg.type === 'DRIVER_AVAILABILITY_CHANGED') {
-        setDrivers((prev) => prev.map((d) => (d.user_id === msg.driver_id ? { ...d, is_available: msg.is_available } : d)));
+        setDrivers((prev) =>
+          prev.map((d) =>
+            d.user_id === msg.driver_id
+              ? { ...d, is_available: msg.is_available, zone: typeof msg.zone === 'string' ? msg.zone : d.zone }
+              : d
+          )
+        );
       } else if (msg.type === 'WALLET_UPDATED') {
         loadSummary();
         setReloadKey((key) => key + 1);
@@ -143,10 +185,69 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
     };
   }, [loadData, loadSummary, user.id]);
 
+  const totalAvailable = drivers.filter((d) => d.is_available).length;
+  const nearAvailable = zone ? drivers.filter((d) => d.is_available && d.zone === zone).length : 0;
+  useEffect(() => {
+    if (!summary) return;
+    if (lastTotalRef.current === 0 && totalAvailable > 0 && !rides.activeRide) {
+      setDriverNotice({
+        title: 'Se conectó un conductor',
+        message: 'Ya hay moto disponible. Toca Urgente y queda pedida en 2 toques.',
+        tone: 'success',
+      });
+    }
+    lastTotalRef.current = totalAvailable;
+  }, [totalAvailable, summary, rides.activeRide]);
+
+  const favorite = favoriteId ? drivers.find((d) => d.user_id === favoriteId) ?? null : null;
+
+  const openUrgent = (preferred?: Driver) => {
+    if (rides.activeRide) {
+      setOverlay({ type: 'ride' });
+      return;
+    }
+    setUrgent({ preferred: preferred ?? null });
+    setHistory(null);
+    apiService
+      .getMyRides('history', 'pasajero')
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  };
+
+  const confirmUrgent = async (route: UrgentRoute, payment: PaymentMethod) => {
+    try {
+      const ride = await apiService.requestUrgentRide({
+        origin: route.origin,
+        destination: route.destination,
+        payment_method: payment,
+        zone,
+        preferred_driver_id: urgent?.preferred?.user_id ?? null,
+      });
+      rides.setActiveRide(ride);
+      setUrgent(null);
+      setOverlay({ type: 'ride' });
+    } catch (error) {
+      loadDrivers();
+      throw error;
+    }
+  };
+
+  const toggleFavorite = async (driverId: number) => {
+    const next = favoriteId === driverId ? null : driverId;
+    try {
+      const saved = await apiService.setFavoriteDriver(next);
+      setFavoriteId(saved);
+      setUser((prev) => ({ ...prev, favorite_driver_id: saved }));
+    } catch (error) {
+      Alert.alert('No se pudo guardar el favorito', error instanceof Error ? error.message : 'Intenta de nuevo.');
+    }
+  };
+
   // Cada cambio de estado del viaje puede sumar Fe, mover iones o el historial.
   const rideStatus = rides.activeRide?.status;
   const activeRideId = rides.activeRide?.id;
   const activeRideDriverName = rides.activeRide?.driver_name;
+  const activeRideDriverId = rides.activeRide?.driver_id;
   const activeRideHasReview = Boolean(rides.activeRide?.has_review);
   useEffect(() => {
     loadSummary();
@@ -158,13 +259,21 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
     if (!activeRideId || rideStatus !== 'completado' || activeRideHasReview) return;
     if (promptedReviewRidesRef.current.has(activeRideId)) return;
     promptedReviewRidesRef.current.add(activeRideId);
-    setReviewTarget({ rideId: activeRideId, driverName: activeRideDriverName || 'tu conductor' });
-  }, [activeRideId, rideStatus, activeRideDriverName, activeRideHasReview]);
+    setReviewTarget({ rideId: activeRideId, driverName: activeRideDriverName || 'tu conductor', driverId: activeRideDriverId });
+  }, [activeRideId, rideStatus, activeRideDriverName, activeRideDriverId, activeRideHasReview]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (reviewTarget) {
         setReviewTarget(null);
+        return true;
+      }
+      if (urgent) {
+        setUrgent(null);
+        return true;
+      }
+      if (zonePickerVisible) {
+        setZonePickerVisible(false);
         return true;
       }
       if (pending) {
@@ -182,10 +291,11 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       return false;
     });
     return () => sub.remove();
-  }, [overlay, tab, pending, reviewTarget]);
+  }, [overlay, tab, pending, reviewTarget, urgent, zonePickerVisible]);
 
   const openRecharge = useCallback((method: TopupMethod = 'pago_movil') => {
     setPending(null);
+    setUrgent(null);
     setOverlay(null);
     setTab('wallet');
     setRecharge({ method, nonce: Date.now() });
@@ -411,7 +521,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
               ride={ride}
               role="pasajero"
               onUpdateStatus={() => {}}
-              onOpenReview={() => setReviewTarget({ rideId: ride.id, driverName: ride.driver_name || 'tu conductor' })}
+              onOpenReview={() => setReviewTarget({ rideId: ride.id, driverName: ride.driver_name || 'tu conductor', driverId: ride.driver_id })}
               onCancel={cancelRide}
               onReferenceSaved={(reference) => rides.setActiveRide({ ...ride, payment_reference: reference })}
             />
@@ -471,7 +581,12 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
           <PassengerHome
             user={user}
             summary={summary}
-            availableDrivers={summary ? drivers.filter((d) => d.is_available).length : null}
+            availableDrivers={summary ? totalAvailable : null}
+            nearDrivers={nearAvailable}
+            zone={zone}
+            onPickZone={() => setZonePickerVisible(true)}
+            favorite={favorite}
+            onUrgent={openUrgent}
             onProtectStreak={protectStreak}
             routes={routes}
             activeRide={rides.activeRide}
@@ -519,6 +634,14 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
           onClose={rides.clearNotice}
           onPress={() => rides.activeRide && setOverlay({ type: 'ride' })}
         />
+        <NoticeBanner
+          notice={rides.notice ? null : driverNotice}
+          onClose={() => setDriverNotice(null)}
+          onPress={() => {
+            setDriverNotice(null);
+            openUrgent();
+          }}
+        />
         {/* Solicitudes para el administrador; espera a que se cierre el aviso del viaje. */}
         <NoticeBanner
           notice={rides.notice ? null : adminAlerts.notice}
@@ -550,6 +673,35 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
           driverName={reviewTarget?.driverName ?? 'tu conductor'}
           onClose={() => setReviewTarget(null)}
           onSubmit={submitReview}
+          isFavorite={Boolean(reviewTarget?.driverId && reviewTarget.driverId === favoriteId)}
+          onToggleFavorite={reviewTarget?.driverId ? () => toggleFavorite(reviewTarget.driverId!) : undefined}
+        />
+
+        <UrgentRideSheet
+          visible={Boolean(urgent)}
+          routes={routes}
+          history={history}
+          zone={zone}
+          preferredDriver={urgent?.preferred ?? null}
+          nearCount={nearAvailable}
+          totalCount={totalAvailable}
+          onClose={() => setUrgent(null)}
+          onConfirm={confirmUrgent}
+          onRecharge={openRecharge}
+        />
+        <ZonePickerSheet
+          visible={zonePickerVisible}
+          zones={zones}
+          selected={zone}
+          accent={theme.colors.primary}
+          title="¿Dónde estás?"
+          subtitle="Así contamos las motos cerca de ti. Sin GPS: solo tu zona."
+          counts={drivers.reduce<Record<string, number>>((acc, d) => {
+            if (d.is_available && d.zone) acc[d.zone] = (acc[d.zone] ?? 0) + 1;
+            return acc;
+          }, {})}
+          onPick={pickZone}
+          onClose={() => setZonePickerVisible(false)}
         />
 
         <AvatarSheet

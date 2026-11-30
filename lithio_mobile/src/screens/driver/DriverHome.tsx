@@ -36,6 +36,9 @@ interface Props {
   refreshing: boolean;
   onRefresh: () => void;
   onToggleAvailability: () => void;
+  /** Zona donde espera («Parque Tecnológico»); null si aún no la eligió. */
+  zone: string | null;
+  onChangeZone: () => void;
   onOpenRequest: (ride: Ride) => void;
   onUpdateActiveRide: (status: RideStatus) => void;
   onDismissCompleted: () => void;
@@ -55,6 +58,8 @@ export const DriverHome: React.FC<Props> = ({
   refreshing,
   onRefresh,
   onToggleAvailability,
+  zone,
+  onChangeZone,
   onOpenRequest,
   onUpdateActiveRide,
   onDismissCompleted,
@@ -127,6 +132,26 @@ export const DriverHome: React.FC<Props> = ({
               ? 'Los pasajeros pueden elegirte. Las solicitudes aparecerán aquí.'
               : 'Toca el botón para aparecer en el directorio y recibir solicitudes.'}
           </Text>
+          <Pressable
+            onPress={onChangeZone}
+            style={({ pressed }) => [styles.zoneChip, online && styles.zoneChipOn, pressed && styles.pressed]}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={zone ? `Espero en ${zone}. Cambiar zona` : 'Elegir dónde espero'}
+          >
+            <Icon name="pin" size={15} color={online ? theme.colors.success : theme.colors.secondary} />
+            <Text style={styles.zoneChipText} numberOfLines={1}>
+              {zone ? (
+                <>
+                  <Text style={styles.zoneChipLabel}>Espero en: </Text>
+                  {zone}
+                </>
+              ) : (
+                'Elige dónde esperas'
+              )}
+            </Text>
+            <Icon name="chevron-down-outline" size={16} color={online ? theme.colors.success : theme.colors.secondary} />
+          </Pressable>
           {!connected ? <Text style={styles.offline}>Reconectando con el servidor…</Text> : null}
         </View>
       )}
@@ -144,7 +169,10 @@ export const DriverHome: React.FC<Props> = ({
                 accessibilityLabel={`Ver solicitud de ${ride.passenger_name}`}
               >
                 <View style={styles.flex}>
-                  <Text style={styles.requestName} numberOfLines={1}>{ride.passenger_name || 'Pasajero'}</Text>
+                  <Text style={styles.requestName} numberOfLines={1}>
+                    {ride.is_urgent ? <Text style={styles.urgentTag}>⚡ Urgente · </Text> : null}
+                    {ride.passenger_name || 'Pasajero'}
+                  </Text>
                   <Text style={styles.requestRoute} numberOfLines={1}>{placeName(ride.origin)} → {placeName(ride.destination)}</Text>
                 </View>
                 <Text style={styles.requestFare}>
@@ -343,5 +371,38 @@ const styles = themed(() => ({
     // Siempre reserva dos líneas: los textos de las tres tarjetas quedan alineados.
     minHeight: 32,
     color: theme.colors.textMuted,
+  },
+  zoneChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    maxWidth: '100%',
+    minHeight: 40,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: `${theme.colors.secondary}59`,
+    backgroundColor: `${theme.colors.secondary}1A`,
+  },
+  zoneChipOn: {
+    borderColor: `${theme.colors.success}66`,
+    backgroundColor: `${theme.colors.success}1A`,
+  },
+  zoneChipText: {
+    flexShrink: 1,
+    fontFamily: theme.fonts.bold,
+    fontSize: 14,
+    color: theme.colors.textPrimary,
+  },
+  zoneChipLabel: {
+    fontFamily: theme.fonts.medium,
+    color: theme.colors.textSecondary,
+  },
+  urgentTag: {
+    fontFamily: theme.fonts.bold,
+    color: theme.colors.warning,
   },
 }));

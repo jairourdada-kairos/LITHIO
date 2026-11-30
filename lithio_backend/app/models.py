@@ -50,6 +50,8 @@ class User(Base):
     # Fe ganado en total (no baja al canjear): define el nivel por elemento químico.
     fe_lifetime = Column(Integer, default=0, nullable=False)
     friend_code = Column(String(12), nullable=True, unique=True, index=True)  # Código de enlace, p. ej. Li-4F7Q
+    # Conductor favorito: «Pedir a Ana» y primera opción del botón Urgente.
+    favorite_driver_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=utcnow)
 
     # Relaciones
@@ -142,6 +144,12 @@ class Ride(Base):
     # Comprobante de pago (captura): archivo privado en EVIDENCE_DIR/receipts.
     receipt_file = Column(String, nullable=True)
     receipt_uploaded_at = Column(DateTime, nullable=True)
+    # Pedido Urgente: el servidor elige al conductor y, si no acepta en 60 s,
+    # se lo ofrece al siguiente. offered_at marca la oferta al conductor actual.
+    is_urgent = Column(Boolean, default=False, nullable=False, server_default="0")
+    offered_at = Column(DateTime, nullable=True)
+    pickup_zone = Column(String, nullable=True)
+    tried_driver_ids = Column(Text, nullable=True)  # JSON [ids] a los que ya se ofreció
 
     passenger = relationship("User", foreign_keys=[passenger_id], back_populates="passenger_rides")
     driver = relationship("User", foreign_keys=[driver_id], back_populates="driver_rides")
@@ -285,6 +293,17 @@ class DemandEvent(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     drivers_notified = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime, default=utcnow, index=True)
+
+
+class Zone(Base):
+    """Paradas del campus («Estoy en: …»). Solo sirven para contar quién está cerca;
+    las tarifas siguen saliendo de las rutas. El administrador las edita en el panel."""
+    __tablename__ = "zones"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(80), nullable=False, unique=True)
+    active = Column(Boolean, default=True, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
 
 
 class StreakFreeze(Base):

@@ -22,6 +22,8 @@ import { useAdminAlerts } from '../hooks/useAdminAlerts';
 import { AboutLithioModal } from '../components/AboutLithioModal';
 import { TutorialModal, shouldShowTutorial } from '../components/TutorialModal';
 import { RequestSheet } from '../components/driver/RequestSheet';
+import { ZonePickerSheet } from '../components/ZonePickerSheet';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DriverHome } from '../screens/driver/DriverHome';
 import { DriverApplicationScreen } from '../screens/driver/DriverApplicationScreen';
 import { TripsScreen } from '../screens/shared/TripsScreen';
@@ -35,7 +37,10 @@ import { AvatarSheet } from '../components/AvatarSheet';
 import { FALLBACK_LEVEL } from '../utils/elements';
 import { LinksScreen } from '../screens/shared/LinksScreen';
 import { DriverReviewsScreen } from '../screens/driver/DriverReviewsScreen';
-import type { Ride, RideStatus } from '../types';
+import type { Ride, RideStatus, Zone } from '../types';
+
+/** Zona donde espera el conductor: se recuerda para conectarse en 1 toque. */
+const driverZoneKey = (userId: number) => `lithio.zonaConductor.${userId}`;
 
 type Tab = 'home' | 'trips' | 'wallet' | 'profile';
 
@@ -158,6 +163,10 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
   const [toggling, setToggling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sheetRide, setSheetRide] = useState<Ride | null>(null);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [zone, setZone] = useState<string | null>(null);
+  // 'connect': elige la zona y se conecta; 'change': solo cambia la zona.
+  const [zonePicker, setZonePicker] = useState<'connect' | 'change' | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const seenRequests = useRef<Set<number>>(new Set());
 
@@ -218,11 +227,54 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
     setRefreshing(false);
   };
 
-  const toggleAvailability = async () => {
+  useEffect(() => {
+    let cancelled = false;
+    apiService.getZones().then((list) => !cancelled && setZones(list)).catch(() => {});
+    AsyncStorage.getItem(driverZoneKey(user.id))
+      .then((saved) => !cancelled && saved && setZone(saved))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id]);
+
+  // Si el administrador desactivó la zona recordada, se vuelve a preguntar.
+  useEffect(() => {
+    if (zone && zones.length && !zones.some((z) => z.name === zone)) setZone(null);
+  }, [zone, zones]);
+
+  const setAvailability = async (next: boolean, nextZone: string | null) => {
     if (toggling) return;
     setToggling(true);
     try {
-      await apiService.toggleDriverAvailability(user.id, !isAvailable);
+      await apiService.toggleDriverAvailability(user.id, next, next ? nextZone : null);
+      setSummary((prev) => (prev ? { ...prev, is_available: next } : prev));
+    } catch (error) {
+      Alert.alert('No se pudo cambiar tu estado', error instanceof Error ? error.message : 'Intenta de nuevo.');
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const pickZone = (name: string) => {
+    const intent = zonePicker;
+    setZone(name);
+    setZonePicker(null);
+    void AsyncStorage.setItem(driverZoneKey(user.id), name).catch(() => {});
+    // Al conectarse, o si ya está conectado, el servidor guarda la zona nueva.
+    if (intent === 'connect' || isAvailable) void setAvailability(true, name);
+  };
+
+  const toggleAvailability = async () => {
+    if (toggling) return;
+    // Para conectarse, el conductor dice dónde espera (una sola vez: luego se recuerda).
+    if (!isAvailable && !zone && zones.length) {
+      setZonePicker('connect');
+      return;
+    }
+    setToggling(true);
+    try {
+      await apiService.toggleDriverAvailability(user.id, !isAvailable, !isAvailable ? zone : null);
       setSummary((prev) => (prev ? { ...prev, is_available: !isAvailable } : prev));
     } catch (error) {
       Alert.alert('No se pudo cambiar tu estado', error instanceof Error ? error.message : 'Intenta de nuevo.');
@@ -322,6 +374,8 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
             refreshing={refreshing}
             onRefresh={refreshAll}
             onToggleAvailability={toggleAvailability}
+            zone={zone}
+            onChangeZone={() => setZonePicker('change')}
             onOpenRequest={setSheetRide}
             onUpdateActiveRide={updateActiveRide}
             onDismissCompleted={() => {
@@ -337,6 +391,16 @@ const ApprovedDriverApp: React.FC<ApprovedProps> = ({
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+      <ZonePickerSheet
+        visible={zonePicker !== null}
+        zones={zones}
+        selected={zone}
+        accent={theme.colors.secondary}
+        title={zonePicker === 'connect' ? '¿Dónde esperas pasajeros?' : 'Cambiar tu zona'}
+        subtitle="Los pasajeros de tu zona te ven primero y el botón Urgente te prefiere."
+        onPick={pickZone}
+        onClose={() => setZonePicker(null)}
+      />
       <GlassBlurScope>
         <GlassBlurTarget style={styles.content}>
           <ScreenFade key={`${tab}-${overlay ?? ''}-${profileOpen ? 'perfil' : ''}`}>{renderTab()}</ScreenFade>

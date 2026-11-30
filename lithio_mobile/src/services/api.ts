@@ -1,4 +1,4 @@
-import { Driver, Ride, RideStatus, ReviewSubmission, PresetRoute, PaymentMethod } from '../types';
+import { Driver, Ride, RideStatus, ReviewSubmission, PresetRoute, PaymentMethod, Zone } from '../types';
 import { Platform } from 'react-native';
 import { authenticatedFetch, getFirebaseIdToken } from './firebase';
 import { getDeviceSession } from './deviceSession';
@@ -387,14 +387,50 @@ export const apiService = {
     return response.json();
   },
 
-  async toggleDriverAvailability(driverId: number, isAvailable: boolean): Promise<boolean> {
+  async toggleDriverAvailability(driverId: number, isAvailable: boolean, zone?: string | null): Promise<boolean> {
     const response = await authenticatedFetch(`${API_BASE}/api/drivers/${driverId}/availability`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_available: isAvailable }),
+      body: JSON.stringify(zone ? { is_available: isAvailable, zone } : { is_available: isAvailable }),
     });
     await assertOk(response);
     return isAvailable;
+  },
+
+  /** Zonas activas del campus («Estoy en: …»), en el orden del panel. */
+  async getZones(): Promise<Zone[]> {
+    const response = await fetch(`${API_BASE}/api/zones`);
+    await assertOk(response);
+    return response.json();
+  },
+
+  /** Marca (o quita, con null) al conductor favorito. */
+  async setFavoriteDriver(driverId: number | null): Promise<number | null> {
+    const response = await authenticatedFetch(`${API_BASE}/api/users/me/favorite-driver`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ driver_id: driverId }),
+    });
+    await assertOk(response);
+    const data = await response.json();
+    return data.favorite_driver_id ?? null;
+  },
+
+  /** Pedido en 2 toques: el servidor elige la moto (favorito → misma zona → cualquiera). */
+  async requestUrgentRide(data: {
+    origin: string;
+    destination: string;
+    payment_method: PaymentMethod;
+    zone?: string | null;
+    preferred_driver_id?: number | null;
+  }): Promise<Ride> {
+    const response = await authenticatedFetch(`${API_BASE}/api/rides/urgent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    await assertOk(response);
+    return response.json();
   },
 
   async requestRide(

@@ -17,6 +17,9 @@ interface ReviewModalProps {
   driverName: string;
   onClose: () => void;
   onSubmit: (review: ReviewSubmission) => Promise<void> | void;
+  /** «Hacer favorito»: el conductor queda primero en Urgente y en el inicio. */
+  isFavorite?: boolean;
+  onToggleFavorite?: () => Promise<void> | void;
 }
 
 const AVAILABLE_BADGES = [
@@ -33,7 +36,17 @@ const RATING_LABEL = ['', 'Muy malo', 'Malo', 'Normal', 'Bueno', 'Excelente'];
 /** El servidor guarda hasta 10 000 caracteres: unas cuatro páginas. */
 const MAX_COMMENT = 10000;
 
-export const ReviewModal: React.FC<ReviewModalProps> = ({ visible, rideId, driverName, onClose, onSubmit }) => {
+export const ReviewModal: React.FC<ReviewModalProps> = ({ visible, rideId, driverName, onClose, onSubmit, isFavorite, onToggleFavorite }) => {
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const toggleFavorite = async () => {
+    if (!onToggleFavorite || favoriteBusy) return;
+    setFavoriteBusy(true);
+    try {
+      await onToggleFavorite();
+    } finally {
+      setFavoriteBusy(false);
+    }
+  };
   const [rating, setRating] = useState(5);
   const [selectedBadges, setSelectedBadges] = useState<string[]>([]);
   const [comment, setComment] = useState('');
@@ -85,6 +98,32 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({ visible, rideId, drive
               ))}
             </View>
             <Text style={styles.ratingScore}>{rating} de 5 · {RATING_LABEL[rating]}</Text>
+
+            {onToggleFavorite ? (
+              <TouchableOpacity
+                style={[styles.favoriteBtn, isFavorite && styles.favoriteBtnOn]}
+                onPress={toggleFavorite}
+                disabled={favoriteBusy}
+                activeOpacity={0.8}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: Boolean(isFavorite), busy: favoriteBusy }}
+                accessibilityLabel={`Hacer favorito a ${driverName}`}
+              >
+                {favoriteBusy ? (
+                  <ActivityIndicator color={theme.colors.gold} />
+                ) : (
+                  <>
+                    <Text style={[styles.favoriteStar, isFavorite && styles.favoriteStarOn]}>{isFavorite ? '★' : '☆'}</Text>
+                    <View style={styles.favoriteCopy}>
+                      <Text style={styles.favoriteTitle}>{isFavorite ? `${driverName} es tu favorito` : 'Hacer favorito'}</Text>
+                      <Text style={styles.favoriteHint}>
+                        {isFavorite ? 'Toca para quitarlo.' : 'Aparece en tu inicio y Urgente se lo pide primero.'}
+                      </Text>
+                    </View>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : null}
 
             <Text style={styles.sectionTitle}>Insignias (opcional)</Text>
             <View style={styles.badgesContainer}>
@@ -273,5 +312,47 @@ const styles = themed(() => ({
     fontFamily: theme.fonts.bold,
     color: theme.colors.onAccent,
     fontSize: 16,
+  },
+  favoriteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 16,
+    marginBottom: 18,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: `${theme.colors.gold}59`,
+    backgroundColor: theme.colors.goldSoft,
+  },
+  favoriteBtnOn: {
+    borderColor: theme.colors.gold,
+    backgroundImage: theme.fx.tint(theme.colors.gold),
+    boxShadow: theme.fx.cardGlow(theme.colors.gold),
+  },
+  favoriteStar: {
+    fontSize: 28,
+    color: theme.colors.gold,
+    opacity: 0.7,
+  },
+  favoriteStarOn: {
+    opacity: 1,
+    textShadowColor: theme.colors.gold,
+    textShadowRadius: 10,
+  },
+  favoriteCopy: {
+    flex: 1,
+  },
+  favoriteTitle: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
+  },
+  favoriteHint: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
   },
 }));

@@ -124,6 +124,8 @@ export interface AuthUser {
   terms_pending?: boolean;
   /** Postulación de conductor: solicitud, formulario, pendiente, en_revision, inspeccion, aprobado, rechazado. */
   driver_status?: string | null;
+  /** Conductor favorito del pasajero («Pedir a Ana»). */
+  favorite_driver_id?: number | null;
 }
 
 /** Campos obligatorios para pasajeros y conductores (ver backend schemas.RegistrationFields). */

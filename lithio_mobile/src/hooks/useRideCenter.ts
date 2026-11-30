@@ -128,7 +128,20 @@ export function useRideCenter(userId: number, role: SessionRole) {
           // Al aceptarse llegan por HTTP el teléfono del otro y los datos de pago.
           if (CONTACT_STATUSES.includes(ride.status) && !current?.counterpart_phone) void refresh();
         }
-        if (msg.reason === 'vencido') {
+        if (msg.reason === 'reasignado') {
+          // Pedido urgente: nadie respondió en 60 s y pasó a otro conductor.
+          setNotice(
+            role === 'pasajero'
+              ? { title: 'Buscando otra moto', message: `${ride.driver_name || 'Otro conductor'} recibió tu pedido urgente.`, tone: 'info' }
+              : { title: 'Pedido reasignado', message: 'No respondiste en 60 s y el pedido urgente pasó a otro conductor.', tone: 'warning' }
+          );
+        } else if (msg.reason === 'sin_conductores') {
+          setNotice(
+            role === 'pasajero'
+              ? { title: 'No encontramos moto', message: 'Ningún conductor pudo tomar tu pedido. No se te cobró nada: inténtalo en un momento.', tone: 'warning' }
+              : EXPIRED_DRIVER_NOTICE
+          );
+        } else if (msg.reason === 'vencido') {
           // Nadie respondió a tiempo: el servidor canceló la solicitud y devolvió lo retenido.
           setNotice(role === 'pasajero' ? EXPIRED_NOTICE : EXPIRED_DRIVER_NOTICE);
         } else if (role === 'pasajero' && PASSENGER_NOTICES[ride.status]) {

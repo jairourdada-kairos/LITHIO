@@ -24,6 +24,15 @@ export interface Driver {
   rating_avg: number;
   trips_count: number;
   xp_level: string;
+  /** Zona del campus donde espera el conductor («Parque Tecnológico»). */
+  zone?: string | null;
+}
+
+export interface Zone {
+  id: number;
+  name: string;
+  active: boolean;
+  sort_order: number;
 }
 
 export type RideStatus = 
@@ -67,6 +76,8 @@ export interface Ride {
   has_receipt?: boolean;
   /** Teléfono del otro participante (solo con el viaje aceptado). */
   counterpart_phone?: string | null;
+  /** Pedido Urgente: el servidor eligió la moto y la reasigna si no responde en 60 s. */
+  is_urgent?: boolean;
 }
 
 export interface PresetRoute {

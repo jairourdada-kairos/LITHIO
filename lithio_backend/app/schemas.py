@@ -156,6 +156,7 @@ class UserResponse(UserBase):
     terms_version: Optional[str] = None
     # Estado de la postulación de conductor: "aprobado" entra en modo conductor.
     driver_status: Optional[str] = None
+    favorite_driver_id: Optional[int] = None
 
     @computed_field
     @property
@@ -269,6 +270,19 @@ class SwitchRoleRequest(BaseModel):
 
 class ToggleAvailabilityRequest(BaseModel):
     is_available: bool
+    # Zona del campus donde espera el conductor (lista de /api/zones).
+    zone: Optional[str] = Field(default=None, max_length=80)
+
+class FavoriteDriverRequest(BaseModel):
+    driver_id: Optional[int] = None  # None quita el favorito
+
+class UrgentRideCreate(BaseModel):
+    origin: str = Field(max_length=120)
+    destination: str = Field(max_length=120)
+    payment_method: str = Field(default="diamantes", max_length=20)  # 'diamantes', 'efectivo', 'pase'
+    zone: Optional[str] = Field(default=None, max_length=80)
+    # Pedir a un conductor concreto (el favorito); si no está libre, se elige otro.
+    preferred_driver_id: Optional[int] = None
 
 # --- LISTA DE CONDUCTORES PARA EL PASAJERO ---
 class DriverCardItem(BaseModel):
@@ -283,6 +297,7 @@ class DriverCardItem(BaseModel):
     rating_avg: float = 0.0
     trips_count: int
     xp_level: str
+    zone: Optional[str] = None
 
 # --- VIAJES ---
 class RideCreate(BaseModel):
@@ -330,6 +345,7 @@ class RideResponse(BaseModel):
     has_receipt: bool = False
     # Teléfono del otro participante; solo con el viaje aceptado y para el viaje activo.
     counterpart_phone: Optional[str] = None
+    is_urgent: bool = False
 
 # --- RESEÑAS & GAMIFICACIÓN ---
 class ReviewCreate(BaseModel):
