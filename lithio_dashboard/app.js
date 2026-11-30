@@ -55,6 +55,9 @@ const statDriversCount = document.getElementById('stat-drivers-count');
 const statPendingCount = document.getElementById('stat-pending-count');
 const applicationsList = document.getElementById('applications-list');
 const walletList = document.getElementById('wallet-list');
+const walletSearch = document.getElementById('wallet-search');
+const walletKind = document.getElementById('wallet-kind');
+const walletCount = document.getElementById('wallet-count');
 const vouchersList = document.getElementById('vouchers-list');
 const rideReceiptsList = document.getElementById('ride-receipts-list');
 const reviewsList = document.getElementById('reviews-list');
@@ -67,6 +70,21 @@ const REFERENCE_LABEL = { recarga: 'Referencia', donacion_pm: 'Referencia', reti
 // Cada cuánto se buscan solicitudes nuevas para avisar (el panel no usa WebSocket:
 // competiría con la sesión única de la app del administrador).
 const ALERT_POLL_MS = 30000;
+
+// Iones con el símbolo de la app y bolívares con el formato venezolano (1.234,56).
+const formatLi = value => `Li⁺ ${Math.abs(Number(value)).toFixed(2)}`;
+const formatBs = value => `Bs ${Number(value).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function filteredWallet() {
+  const query = (walletSearch?.value || '').trim().toLowerCase();
+  const kind = walletKind?.value || '';
+  return state.wallet.filter(item => {
+    if (kind && item.kind !== kind) return false;
+    if (!query) return true;
+    return [item.reference, item.user_name, item.user_email, item.friend_code]
+      .some(field => String(field || '').toLowerCase().includes(query));
+  });
+}
 let alertTimer = null;
 let seenPending = null;
 const statRoutesCount = document.getElementById('stat-routes-count');
@@ -330,7 +348,7 @@ function describeNew(key) {
   }
   if (kind === 'tx') {
     const tx = state.wallet.find(w => w.id === Number(id));
-    return tx && [`${tx.label} por revisar`, `${tx.user_name} · ◆ ${Math.abs(tx.amount).toFixed(2)}${tx.has_receipt ? ' · con comprobante' : ''}`];
+    return tx && [`${tx.label} por revisar`, `${tx.user_name} · ${formatLi(tx.amount)}${tx.has_receipt ? ' · con comprobante' : ''}`];
   }
   const voucher = state.vouchers.find(v => v.id === Number(id));
   return voucher && ['Vale de nota por revisar', `${voucher.user_name} · ${voucher.subject}`];
@@ -415,9 +433,14 @@ function renderApprovals() {
       </div>`;
   }).join('') : emptyNote('No hay postulaciones pendientes.');
 
-  walletList.innerHTML = state.wallet.length ? state.wallet.map(item => `
+  const walletItems = filteredWallet();
+  if (walletCount) walletCount.textContent = walletItems.length === state.wallet.length
+    ? `${state.wallet.length} por revisar`
+    : `${walletItems.length} de ${state.wallet.length}`;
+  walletList.innerHTML = walletItems.length ? walletItems.map(item => `
     <div class="route-card">
-      <strong>${escapeHtml(item.label)} · ◆ ${Math.abs(item.amount).toFixed(2)}</strong>
+      <strong>${escapeHtml(item.label)} · ${formatLi(item.amount)}</strong>
+      ${item.amount_bs != null ? `<p class="amount-bs">${formatBs(item.amount_bs)} <small>· tasa ${escapeHtml(String(item.bcv_rate))}</small></p>` : ''}
       <p>${escapeHtml(item.user_name)} · ${escapeHtml(item.user_email)}${item.friend_code ? ` · ${escapeHtml(item.friend_code)}` : ''}</p>
       ${item.reference ? `<p>${REFERENCE_LABEL[item.kind] || 'Referencia'}: ${escapeHtml(item.reference)}</p>` : ''}
       ${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}
@@ -429,7 +452,7 @@ function renderApprovals() {
         <button type="button" class="small-btn" data-action="wallet-approve" data-id="${Number(item.id)}">${item.kind === 'recarga' ? 'Acreditar iones' : 'Aprobar'}</button>
         <button type="button" class="small-btn danger" data-action="wallet-reject" data-id="${Number(item.id)}">Rechazar</button>
       </div>
-    </div>`).join('') : emptyNote('No hay movimientos esperando revisión.');
+    </div>`).join('') : emptyNote(state.wallet.length ? 'Ningún movimiento coincide con la búsqueda.' : 'No hay movimientos esperando revisión.');
 
   vouchersList.innerHTML = state.vouchers.length ? state.vouchers.map(voucher => `
     <div class="route-card">
@@ -551,7 +574,7 @@ function renderRewards() {
     <div class="reward-card">
       <strong>${escapeHtml(reward.title)}</strong>
       <p>${escapeHtml(reward.description || '')}</p>
-      <p>Precio: ◆ ${Number(reward.cost).toFixed(2)}</p>
+      <p>Precio: ${formatLi(reward.cost)}</p>
       <p>${reward.is_active ? 'Visible en la app' : 'Oculto'}</p>
       <div class="action-group">
         <button type="button" class="small-btn" data-action="edit-reward" data-id="${Number(reward.id)}">Editar</button>
@@ -690,7 +713,7 @@ function handleFormSubmit(event) {
     };
     requestAdmin('/admin/wallet/credit', 'POST', body)
       .then(tx => {
-        alert(`Acreditados ◆ ${tx.amount.toFixed(2)}.`);
+        alert(`Acreditados ${formatLi(tx.amount)}.`);
         return fetchData();
       })
       .catch(showError);
@@ -892,3 +915,7 @@ bindEvents();
 getFirebaseConfig().catch((error) => {
   authStatus.textContent = error instanceof Error ? error.message : 'No se pudo cargar la configuración de acceso.';
 });
+
+// Filtros de la billetera: se aplican sin volver a pedir datos al servidor.
+walletSearch?.addEventListener('input', renderApprovals);
+walletKind?.addEventListener('change', renderApprovals);

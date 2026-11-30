@@ -361,3 +361,63 @@ def test_same_pair_earns_fe_on_at_most_three_rides_a_day(client):
         complete_ride()
     end = client.get("/api/fe-store", headers=auth_headers(4)).json()["points"]
     assert end - start == RIDE_FE * MAX_REWARDED_RIDES_PER_PAIR_PER_DAY
+
+
+# --- Innova: presencia de conductores y vencimiento de solicitudes ---
+
+def test_driver_seen_long_ago_is_not_offered(client):
+    from datetime import timedelta
+    from app.models import DriverProfile
+    from app.timeutil import utcnow
+
+    db = client.session_factory()
+    profile = db.query(DriverProfile).filter(DriverProfile.verification_status == "aprobado").first()
+    driver_id = profile.user_id
+    profile.is_available = True
+    profile.last_seen_at = utcnow() - timedelta(hours=2)
+    db.commit()
+    db.close()
+
+    drivers = client.get("/api/drivers", headers=auth_headers(4)).json()
+    assert not any(d["user_id"] == driver_id and d["is_available"] for d in drivers)
+
+    db = client.session_factory()
+    db.query(DriverProfile).filter(DriverProfile.user_id == driver_id).update({"last_seen_at": utcnow()})
+    db.commit()
+    db.close()
+    drivers = client.get("/api/drivers", headers=auth_headers(4)).json()
+    assert any(d["user_id"] == driver_id and d["is_available"] for d in drivers)
+
+
+def test_unanswered_request_expires_and_refunds(client):
+    from datetime import timedelta
+    from app import main
+    from app.models import Ride, User
+    from app.timeutil import utcnow
+
+    db = client.session_factory()
+    passenger = db.query(User).filter(User.id == 4).first()
+    driver = db.query(User).filter(User.id != 4, User.driver_profile != None).first()  # noqa: E711
+    ride = Ride(
+        passenger_id=passenger.id, driver_id=driver.id, origin="UNC", destination="BIBLIOTECA",
+        status="solicitado", payment_method="efectivo", fare_amount=2.5,
+        created_at=utcnow() - timedelta(minutes=4),
+    )
+    fresh = Ride(
+        passenger_id=passenger.id, driver_id=driver.id, origin="UNC", destination="BIBLIOTECA",
+        status="solicitado", payment_method="efectivo", fare_amount=2.5,
+        created_at=utcnow(),
+    )
+    db.add_all([ride, fresh])
+    db.commit()
+    stale_id, fresh_id = ride.id, fresh.id
+    db.close()
+
+    notices = main.expire_stale_requests()
+    assert {message["ride_id"] for _, message in notices} == {stale_id}
+    assert all(message["reason"] == "vencido" for _, message in notices)
+
+    db = client.session_factory()
+    assert db.get(Ride, stale_id).status == "cancelado"
+    assert db.get(Ride, fresh_id).status == "solicitado"
+    db.close()

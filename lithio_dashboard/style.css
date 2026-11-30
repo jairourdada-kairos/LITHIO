@@ -530,3 +530,26 @@ button, input, select { font: inherit; }
   color: var(--text-muted);
   font-size: 0.85rem;  /* AQUÍ se cambia el tamaño del texto gris de las reseñas (1rem = letra normal; más grande = número mayor) */
 }
+
+/* Herramientas de la billetera: búsqueda y filtro del mismo alto */
+.wallet-tools {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 4px 0 14px;
+}
+.wallet-tools input,
+.wallet-tools select {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--surface-border);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font: inherit;
+}
+.wallet-tools input { flex: 1 1 260px; }
+.wallet-tools select { flex: 0 0 160px; }
+.wallet-count { opacity: 0.7; font-size: 0.9em; }
+.amount-bs { font-weight: 600; font-size: 1.05em; }

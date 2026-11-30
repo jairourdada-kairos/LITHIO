@@ -4,10 +4,14 @@ Un conductor se registra como postulante y solo puede recibir viajes,
 aparecer en el directorio o usar su billetera de conductor cuando el
 administrador aprueba su postulación (datos, inspección de la moto y luz verde).
 """
+from datetime import timedelta
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from .models import DriverProfile, User
+from .realtime import manager
+from .timeutil import utcnow
 
 VERIFICATION_STEPS = ["pendiente", "en_revision", "inspeccion", "aprobado"]
 VERIFICATION_STATUSES = set(VERIFICATION_STEPS) | {"rechazado"}
@@ -82,3 +86,21 @@ def visible_plate(ride, profile: DriverProfile | None) -> str | None:
     if not profile or getattr(ride, "status", None) not in PLATE_VISIBLE_STATUSES:
         return None
     return profile.plate
+
+
+# Un conductor "disponible" solo cuenta si la app está abierta (WebSocket conectado)
+# o se cerró hace poco: con la app en segundo plano sigue recibiendo la notificación.
+# Así, quien cerró la app hace horas no recibe pedidos que nunca va a ver.
+PRESENCE_WINDOW = timedelta(minutes=15)
+
+
+def is_online(profile: DriverProfile) -> bool:
+    if manager.is_connected(profile.user_id):
+        return True
+    seen = profile.last_seen_at
+    return seen is not None and utcnow() - seen <= PRESENCE_WINDOW
+
+
+def is_reachable(profile: DriverProfile | None) -> bool:
+    """Disponible y conectado (o visto hace poco)."""
+    return profile is not None and bool(profile.is_available) and is_online(profile)

@@ -124,6 +124,7 @@ ADDED_COLUMNS = {
     },
     "driver_profiles": {
         "last_demand_push_at": "TIMESTAMP",
+        "last_seen_at": "TIMESTAMP",
         "mobile_payment_bank": "TEXT",
         "mobile_payment_id": "TEXT",
         # Los conductores que ya existían antes de la verificación quedan aprobados.

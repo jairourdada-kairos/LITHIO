@@ -81,6 +81,8 @@ class DriverProfile(Base):
     reviewed_at = Column(DateTime, nullable=True)
     # Último aviso de "hay pasajeros buscando moto" (como máximo uno cada 30 minutos).
     last_demand_push_at = Column(DateTime, nullable=True)
+    # Última vez que la app del conductor estuvo conectada (ver drivers.is_online).
+    last_seen_at = Column(DateTime, nullable=True)
     # Campos de pago del conductor
     binance_address = Column(EncryptedString, nullable=True)
     mobile_payment_number = Column(EncryptedString, nullable=True)

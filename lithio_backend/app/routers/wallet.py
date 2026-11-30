@@ -21,7 +21,10 @@ from ..config import BINANCE_PAY_ID, BINANCE_PAY_URL, EVIDENCE_DIR
 from ..database import get_db
 from ..drivers import require_approved_driver
 from ..links_service import are_linked
-from ..models import DriverProfile, User, WalletTransaction, WorkshopReward
+from datetime import timezone
+
+from ..config import VENEZUELA_TZ
+from ..models import DriverProfile, ExchangeRate, User, WalletTransaction, WorkshopReward
 from ..realtime import manager
 from ..validation import normalize_payment_reference, payment_reference_key
 from .legal import require_current_terms
@@ -376,6 +379,10 @@ def get_wallet_receipt(tx_id: int, user: User = Depends(get_current_user), db: S
 
 # --- Administración -----------------------------------------------------------
 
+# Movimientos que se pagan o se cobran en bolívares.
+BS_KINDS = {"recarga", "donacion_pm", "retiro"}
+
+
 @router.get("/admin/wallet/pending", dependencies=[Depends(require_admin)])
 def pending_transactions(db: Session = Depends(get_db)):
     """Recargas, donaciones por Pago Móvil, retiros y canjes del taller esperando revisión."""
@@ -386,12 +393,31 @@ def pending_transactions(db: Session = Depends(get_db)):
         .all()
     )
     result = []
+    rates: dict = {}
+
+    def rate_for(created_at):
+        # Tasa BCV del día (hora de Venezuela) en que se pidió el movimiento, o la anterior más cercana.
+        day = created_at.replace(tzinfo=timezone.utc).astimezone(VENEZUELA_TZ).date()
+        if day not in rates:
+            row = (
+                db.query(ExchangeRate)
+                .filter(ExchangeRate.rate_date <= day)
+                .order_by(ExchangeRate.rate_date.desc())
+                .first()
+            )
+            rates[day] = row.rate if row else None
+        return rates[day]
+
     for tx in rows:
         owner = db.get(User, tx.user_id)
         item = serialize(db, tx).model_dump()
+        rate = rate_for(tx.created_at) if tx.created_at and tx.kind in BS_KINDS else None
         item.update({
             "user_id": owner.id, "user_name": owner.name, "user_email": owner.email,
             "friend_code": owner.friend_code, "reference": tx.reference,
+            # El administrador compara este monto con el Pago Móvil que recibió.
+            "bcv_rate": rate,
+            "amount_bs": round(abs(wallet.as_diamonds(tx.amount_cents)) * rate, 2) if rate else None,
         })
         result.append(item)
     return result

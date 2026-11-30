@@ -138,7 +138,18 @@
                     <div id="applications-list" class="mini-grid"></div>
                     <div class="subsection-row">
                         <h4 class="subsection-title">Billetera: recargas, donaciones, retiros y taller</h4>
-                        <button class="small-btn" id="credit-btn" type="button">◆ Acreditar iones Li⁺</button>
+                        <button class="small-btn" id="credit-btn" type="button">Acreditar iones Li⁺</button>
+                    </div>
+                    <div class="wallet-tools">
+                        <input id="wallet-search" type="search" placeholder="Buscar referencia, nombre o correo" aria-label="Buscar movimientos">
+                        <select id="wallet-kind" aria-label="Filtrar por tipo">
+                            <option value="">Todos</option>
+                            <option value="recarga">Recargas</option>
+                            <option value="retiro">Retiros</option>
+                            <option value="donacion_pm">Donaciones</option>
+                            <option value="taller">Taller</option>
+                        </select>
+                        <span id="wallet-count" class="wallet-count"></span>
                     </div>
                     <div id="wallet-list" class="mini-grid"></div>
                     <h4 class="subsection-title">Vales «Pasar con 20»</h4>

@@ -33,6 +33,17 @@ const PASSENGER_NOTICES: Partial<Record<RideStatus, RideNotice>> = {
   cancelado: { title: 'Viaje cancelado', message: 'El viaje fue cancelado.', tone: 'warning' },
 };
 
+const EXPIRED_NOTICE: RideNotice = {
+  title: 'Tu solicitud venció',
+  message: 'El conductor no respondió a tiempo. No se te cobró nada: pide otra moto.',
+  tone: 'warning',
+};
+const EXPIRED_DRIVER_NOTICE: RideNotice = {
+  title: 'Solicitud vencida',
+  message: 'No respondiste a tiempo y el pasajero buscará otra moto.',
+  tone: 'warning',
+};
+
 export function useRideCenter(userId: number, role: SessionRole) {
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const [requests, setRequests] = useState<Ride[]>([]);
@@ -117,7 +128,10 @@ export function useRideCenter(userId: number, role: SessionRole) {
           // Al aceptarse llegan por HTTP el teléfono del otro y los datos de pago.
           if (CONTACT_STATUSES.includes(ride.status) && !current?.counterpart_phone) void refresh();
         }
-        if (role === 'pasajero' && PASSENGER_NOTICES[ride.status]) {
+        if (msg.reason === 'vencido') {
+          // Nadie respondió a tiempo: el servidor canceló la solicitud y devolvió lo retenido.
+          setNotice(role === 'pasajero' ? EXPIRED_NOTICE : EXPIRED_DRIVER_NOTICE);
+        } else if (role === 'pasajero' && PASSENGER_NOTICES[ride.status]) {
           setNotice(PASSENGER_NOTICES[ride.status]!);
         }
         return;

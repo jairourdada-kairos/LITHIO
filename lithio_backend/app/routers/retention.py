@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import push_service
 from ..auth import get_current_user, require_admin
 from ..database import get_db
-from ..drivers import BUSY_RIDE_STATUSES, VERIFICATION_STEPS, require_approved_driver
+from ..drivers import BUSY_RIDE_STATUSES, VERIFICATION_STEPS, is_reachable, require_approved_driver
 from ..models import DemandEvent, DriverProfile, Ride, StreakFreeze, User
 from ..rate_limit import rate_limit
 from ..retention_service import local_time, streak_from, week_of
@@ -113,7 +113,7 @@ def report_no_drivers(user: User = Depends(get_current_user), db: Session = Depe
     ).all()
     busy = {driver_id for (driver_id,) in db.query(Ride.driver_id).filter(Ride.status.in_(BUSY_STATUSES)).distinct()}
     # El reporte del cliente puede estar viejo: un conductor libre lo invalida.
-    if any(profile.is_available and profile.user_id not in busy for profile in approved):
+    if any(is_reachable(profile) and profile.user_id not in busy for profile in approved):
         return {"recorded": False, "drivers_notified": 0}
     recent = db.query(DemandEvent.id).filter(
         DemandEvent.user_id == user.id,
@@ -162,7 +162,9 @@ def analytics(db: Session = Depends(get_db)):
     status_counts = Counter(ride.status for ride in recent_rides)
     streaks = [streak_from(times, now) for times in rides_by_passenger.values()]
 
-    profiles = db.query(DriverProfile.user_id, DriverProfile.verification_status, DriverProfile.is_available).all()
+    profiles = db.query(
+        DriverProfile.user_id, DriverProfile.verification_status, DriverProfile.is_available, DriverProfile.last_seen_at
+    ).all()
     approved = [profile for profile in profiles if profile.verification_status == "aprobado"]
     busy = {ride.driver_id for ride in rides if ride.status in BUSY_STATUSES}
 
@@ -204,7 +206,7 @@ def analytics(db: Session = Depends(get_db)):
         },
         "drivers": {
             "approved": len(approved),
-            "available_now": sum(1 for p in approved if p.is_available and p.user_id not in busy),
+            "available_now": sum(1 for p in approved if is_reachable(p) and p.user_id not in busy),
             "active_7d": len({ride.driver_id for ride in completed if ride.created_at >= last_7}),
             "pending_applications": sum(1 for p in profiles if p.verification_status in PENDING_APPLICATION_STATUSES),
         },

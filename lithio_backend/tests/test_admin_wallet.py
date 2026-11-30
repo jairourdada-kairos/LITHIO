@@ -112,3 +112,16 @@ def test_admin_lists_ride_receipts(client):
     assert client.get("/api/rides/admin/receipts", headers=auth_headers(4)).status_code == 403
     receipts = client.get("/api/rides/admin/receipts", headers=ADMIN).json()
     assert [r["id"] for r in receipts] == [ride["id"]] and receipts[0]["passenger_name"] == "Sofia"
+
+
+def test_pending_topup_shows_amount_in_bolivares(client):
+    from app.models import ExchangeRate
+    from app.timeutil import venezuela_today
+
+    with client.session_factory() as db:
+        db.add(ExchangeRate(rate_date=venezuela_today(), rate=250.5, source="manual"))
+        db.commit()
+    client.post("/api/wallet/topups", json={"amount": 4, "reference": "PM-1234"}, headers=auth_headers(4))
+    item = client.get("/api/admin/wallet/pending", headers=ADMIN).json()[0]
+    assert item["bcv_rate"] == 250.5
+    assert item["amount_bs"] == 1002.0

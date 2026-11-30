@@ -35,10 +35,11 @@ import hashlib
 import hmac
 import json
 import asyncio
+import logging
 import os
 import urllib.request
 import urllib.error
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import crypto
 from . import validation
@@ -68,7 +69,7 @@ from .schemas import (
 )
 from .seed import ROUTE_CATALOG, seed_database
 from . import wallet_service
-from .drivers import BUSY_RIDE_STATUSES, OPEN_RIDE_STATUSES, is_approved, require_approved_driver, visible_plate
+from .drivers import BUSY_RIDE_STATUSES, OPEN_RIDE_STATUSES, is_approved, is_reachable, require_approved_driver, visible_plate
 from .links_service import (
     MAX_REWARDED_RIDES_PER_PAIR_PER_DAY,
     PRIORITY_LEVEL,
@@ -86,6 +87,7 @@ from .timeutil import utcnow
 
 ACTIVE_RIDE_STATUSES = OPEN_RIDE_STATUSES
 VENEZUELA_TZ = config.VENEZUELA_TZ
+logger = logging.getLogger("lithio")
 
 
 @asynccontextmanager
@@ -97,9 +99,12 @@ async def lifespan(_app: FastAPI):
     # Crear tablas, migrar columnas, cifrar datos heredados y sembrar datos iniciales
     Base.metadata.create_all(bind=engine)
     seed_database()
+    _grant_presence_grace()
     reminders = asyncio.create_task(retention_service.reminders_loop())
+    expiry = asyncio.create_task(ride_expiry_loop())
     yield
     reminders.cancel()
+    expiry.cancel()
 
 
 app = FastAPI(
@@ -410,6 +415,31 @@ def _socket_login(identity: FirebaseIdentity, session_id: str | None) -> tuple[i
         db.close()
 
 
+def _touch_driver_presence(user_id: int) -> None:
+    """Guarda la hora de la última conexión de la app (si la cuenta es de conductor)."""
+    db = SessionLocal()
+    try:
+        db.query(DriverProfile).filter(DriverProfile.user_id == user_id).update(
+            {DriverProfile.last_seen_at: utcnow()}, synchronize_session=False
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def _grant_presence_grace() -> None:
+    """Al reiniciar el servidor se caen todos los WebSockets: los conductores
+    disponibles reciben una ventana de presencia nueva mientras la app se reconecta."""
+    db = SessionLocal()
+    try:
+        db.query(DriverProfile).filter(DriverProfile.is_available.is_(True)).update(
+            {DriverProfile.last_seen_at: utcnow()}, synchronize_session=False
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     user_id = None
@@ -454,6 +484,7 @@ async def websocket_endpoint(websocket: WebSocket):
         user_id = logged_in_id
 
         manager.connect(user_id, websocket, session_id)
+        await asyncio.to_thread(_touch_driver_presence, user_id)
         await websocket.send_json({"type": "AUTHENTICATED", "user_id": user_id})
         # Tras cada (re)conexión el cliente recibe el viaje activo para
         # recuperar cualquier cambio de estado que se perdió estando offline.
@@ -479,6 +510,11 @@ async def websocket_endpoint(websocket: WebSocket):
     finally:
         if user_id is not None:
             manager.disconnect(user_id, websocket)
+            # Desde aquí corre la ventana de presencia (drivers.PRESENCE_WINDOW).
+            try:
+                await asyncio.to_thread(_touch_driver_presence, user_id)
+            except Exception:
+                logger.exception("No se pudo guardar la última conexión del conductor %s", user_id)
 
 
 @app.get("/health")
@@ -1026,7 +1062,7 @@ def list_drivers(db: Session = Depends(get_db), user: User = Depends(get_current
             is_verified=dp.verification_status == "aprobado",
             helmet_provided=dp.helmet_provided,
             # Un conductor con un viaje aceptado nunca aparece disponible.
-            is_available=dp.is_available and dp.user_id not in busy_driver_ids,
+            is_available=is_reachable(dp) and dp.user_id not in busy_driver_ids,
             rating_avg=dp.rating_avg,
             trips_count=dp.trips_count,
             xp_level=dp.user.xp_level,
@@ -1050,6 +1086,9 @@ async def toggle_driver_availability(
             detail="Tienes un viaje en curso. Finalízalo antes de marcarte como disponible.",
         )
     profile.is_available = req.is_available
+    if req.is_available:
+        # Marcarse disponible es señal de que la app está abierta.
+        profile.last_seen_at = utcnow()
     db.commit()
 
     # Avisar a todos los clientes que el listado de conductores cambió
@@ -1143,7 +1182,7 @@ async def request_ride(
             raise HTTPException(status_code=400, detail="La hora programada ya pasó. Elige una fecha y hora futuras.")
     if get_active_ride(db, passenger.id):
         raise HTTPException(status_code=409, detail="Ya tienes un viaje activo. Finalízalo o cancélalo primero.")
-    if not driver.driver_profile.is_available or driver_is_busy(db, driver.id):
+    if not is_reachable(driver.driver_profile) or driver_is_busy(db, driver.id):
         raise HTTPException(status_code=409, detail="Este conductor no está disponible en este momento.")
 
     new_ride = Ride(
@@ -1388,6 +1427,82 @@ def log_status(ride: Ride, status: str) -> None:
     entries = json.loads(ride.status_log) if ride.status_log else []
     entries.append({"status": status, "at": utcnow().isoformat()})
     ride.status_log = json.dumps(entries)
+
+# Una solicitud que el conductor no responde vence sola: se devuelven los iones,
+# el pase o el cupón retenidos y el pasajero puede pedir otra moto.
+REQUEST_TIMEOUT = timedelta(minutes=3)
+# Los programados vencen si pasa la hora pedida (más este margen) sin respuesta.
+SCHEDULED_GRACE = timedelta(minutes=10)
+EXPIRY_CHECK_SECONDS = 15
+
+
+def _request_is_stale(ride: Ride, now_utc: datetime, now_venezuela: datetime) -> bool:
+    if ride.is_scheduled:
+        try:
+            scheduled_at = datetime.strptime(ride.scheduled_time or "", "%Y-%m-%d %H:%M")
+        except ValueError:
+            return False
+        return scheduled_at + SCHEDULED_GRACE < now_venezuela
+    return ride.created_at is not None and now_utc - ride.created_at > REQUEST_TIMEOUT
+
+
+def expire_stale_requests() -> list[tuple[int, dict]]:
+    """Cancela las solicitudes vencidas. Devuelve los avisos de WebSocket por enviar."""
+    db = SessionLocal()
+    notices: list[tuple[int, dict]] = []
+    try:
+        now_utc = utcnow()
+        now_venezuela = datetime.now(VENEZUELA_TZ).replace(tzinfo=None)
+        candidates = db.query(Ride).filter(Ride.status == "solicitado").all()
+        for candidate in candidates:
+            if not _request_is_stale(candidate, now_utc, now_venezuela):
+                continue
+            ride = db.query(Ride).filter(Ride.id == candidate.id).with_for_update().first()
+            claimed = (
+                db.query(Ride)
+                .filter(Ride.id == candidate.id, Ride.status == "solicitado")
+                .update({Ride.status: "cancelado"}, synchronize_session=False)
+            )
+            if not ride or not claimed:
+                db.rollback()
+                continue
+            ride.status = "cancelado"
+            log_status(ride, "cancelado")
+            wallet_service.refund_ride_payment(db, ride)
+            db.query(Coupon).filter(Coupon.ride_id == ride.id).update({"status": "activo", "ride_id": None})
+            db.commit()
+            db.refresh(ride)
+            driver_name = ride.driver.name if ride.driver else "El conductor"
+            push_service.notify(
+                db, ride.passenger_id, "Tu solicitud venció",
+                f"{driver_name} no respondió a tiempo. Pide otra moto; no se te cobró nada.",
+                {"type": "RIDE_STATUS_UPDATED", "ride_id": ride.id},
+            )
+            message = {
+                "type": "RIDE_STATUS_UPDATED",
+                "ride_id": ride.id,
+                "new_status": "cancelado",
+                "previous_status": "solicitado",
+                "reason": "vencido",
+                "fe_awarded": 0,
+                "ride": serialize_ride_for_socket(ride),
+            }
+            notices.extend((user_id, message) for user_id in {ride.passenger_id, ride.driver_id})
+    finally:
+        db.close()
+    return notices
+
+
+async def ride_expiry_loop() -> None:
+    while True:
+        await asyncio.sleep(EXPIRY_CHECK_SECONDS)
+        try:
+            notices = await asyncio.to_thread(expire_stale_requests)
+            for user_id, message in notices:
+                await manager.send_personal_message(message, user_id=user_id)
+        except Exception:
+            logger.exception("Falló la revisión de solicitudes vencidas")
+
 
 @app.put("/api/rides/{ride_id}/status")
 async def update_ride_status(
