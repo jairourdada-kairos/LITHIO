@@ -27,6 +27,7 @@ import { RequestRideModal } from '../components/RequestRideModal';
 import { ReviewModal } from '../components/ReviewModal';
 import { UrgentRideSheet, UrgentRoute } from '../components/UrgentRideSheet';
 import { ZonePickerSheet } from '../components/ZonePickerSheet';
+import { RechargeReminderSheet } from '../components/RechargeReminderSheet';
 import { FeStoreModal } from '../components/FeStoreModal';
 import { AboutLithioModal } from '../components/AboutLithioModal';
 import { TutorialModal, shouldShowTutorial } from '../components/TutorialModal';
@@ -99,6 +100,8 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
   const [tutorialChecked, setTutorialChecked] = useState(false);
   const [aboutVisible, setAboutVisible] = useState(false);
   const [tutorialVisible, setTutorialVisible] = useState(false);
+  const [rechargeReminderVisible, setRechargeReminderVisible] = useState(false);
+  const welcomeBonusShownRef = useRef(false);
   const reviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const promptedReviewRidesRef = useRef<Set<number>>(new Set());
 
@@ -277,6 +280,10 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
         setZonePickerVisible(false);
         return true;
       }
+      if (rechargeReminderVisible) {
+        setRechargeReminderVisible(false);
+        return true;
+      }
       if (pending) {
         setPending(null);
         return true;
@@ -292,7 +299,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       return false;
     });
     return () => sub.remove();
-  }, [overlay, tab, pending, reviewTarget, urgent, zonePickerVisible]);
+  }, [overlay, tab, pending, reviewTarget, urgent, zonePickerVisible, rechargeReminderVisible]);
 
   const openRecharge = useCallback((method: TopupMethod = 'pago_movil', amount?: number) => {
     setPending(null);
@@ -317,6 +324,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       // Solo a cuentas recientes: quien ya lleva tiempo en LITHIO no necesita el aviso.
       const recent = bonus ? Date.now() - new Date(`${bonus.created_at}Z`).getTime() < 7 * 24 * 3600 * 1000 : false;
       if (!bonus || !recent) return;
+      welcomeBonusShownRef.current = true;
       Alert.alert(
         '¡Bienvenido a LITHIO!',
         `Te regalamos ${formatLi(bonus.amount)} para tus primeros viajes. Recarga cuando quieras para seguir viajando sin efectivo.`,
@@ -330,6 +338,34 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       cancelled = true;
     };
   }, [tutorialChecked, tutorialVisible, user.id, openRecharge]);
+
+  // Recordatorio de recarga: máx. 1 vez al día si el saldo es menor a Li⁺ 1.
+  useEffect(() => {
+    if (!summary || summary.diamonds >= 1) return;
+    if (!tutorialChecked || tutorialVisible) return;
+    if (rides.activeRide) return;
+    if (overlay || pending || urgent || zonePickerVisible) return;
+    if (welcomeBonusShownRef.current) return;
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const key = `lithio.recordatorioRecarga.${user.id}`;
+      AsyncStorage.getItem(key)
+        .then((lastDate) => {
+          if (cancelled || lastDate === today || welcomeBonusShownRef.current) return;
+          void AsyncStorage.setItem(key, today).catch(() => {});
+          setRechargeReminderVisible(true);
+        })
+        .catch(() => {});
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [summary, tutorialChecked, tutorialVisible, rides.activeRide, overlay, pending, urgent, zonePickerVisible, user.id]);
 
   // Si falla, la pantalla del viaje lo dice y deja reintentar: una lista vacía no es lo mismo que una red caída.
   const loadDrivers = () => {
@@ -603,6 +639,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
             onOpenLinks={() => setOverlay({ type: 'links' })}
             onOpenRewards={() => setTab('fe')}
             onOpenAbout={() => setAboutVisible(true)}
+            onRecharge={(amount) => openRecharge('pago_movil', amount)}
           />
         );
     }
@@ -714,6 +751,15 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
         />
         <AboutLithioModal visible={aboutVisible} onClose={() => setAboutVisible(false)} />
         <TutorialModal visible={tutorialVisible} role="pasajero" userId={user.id} onClose={() => setTutorialVisible(false)} />
+        <RechargeReminderSheet
+          visible={rechargeReminderVisible}
+          balance={summary?.diamonds ?? 0}
+          onClose={() => setRechargeReminderVisible(false)}
+          onRecharge={(amount) => {
+            setRechargeReminderVisible(false);
+            openRecharge('pago_movil', amount);
+          }}
+        />
       </GlassBlurScope>
     </SafeAreaView>
   );

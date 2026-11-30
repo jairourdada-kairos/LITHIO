@@ -57,6 +57,7 @@ interface Props {
   onOpenRewards: () => void;
   onOpenAbout: () => void;
   onProtectStreak: () => void;
+  onRecharge?: (amount?: number) => void;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -98,7 +99,10 @@ export const PassengerHome: React.FC<Props> = ({
   onOpenRewards,
   onOpenAbout,
   onProtectStreak,
+  onRecharge,
 }) => {
+  const greetLabel = greeting().replace(/,$/, '');
+  const firstName = user.name.split(' ')[0];
   const suggested = [...routes].sort((a, b) => Number(b.popular) - Number(a.popular)).slice(0, 2);
   const diamonds = summary?.diamonds ?? 0;
   const points = summary?.points ?? user.points;
@@ -117,9 +121,35 @@ export const PassengerHome: React.FC<Props> = ({
       <TopBar name={user.name} avatarUrl={user.avatar_url} accent={theme.colors.primary} onPressAvatar={onOpenProfile} />
 
       <Animated.View entering={enter(0)}>
-        <Text style={styles.hello}>{greeting()}</Text>
-        <Text style={styles.name}>{user.name.split(' ')[0]}</Text>
+        <Text style={styles.hello}>{greetLabel}</Text>
+        <Text style={styles.name}>
+          ¿A dónde vamos hoy, <Text style={styles.nameHighlight}>{firstName}</Text>?
+        </Text>
       </Animated.View>
+
+      {summary && diamonds < 1 && !activeRide ? (
+        <Animated.View entering={enter(1)} style={styles.rechargeCard}>
+          <Sheen delay={300} />
+          <View style={styles.rechargeBadge}>
+            <Text style={styles.rechargeBadgeText}>Li⁺</Text>
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.rechargeTitle}>Ten tu saldo listo</Text>
+            <Text style={styles.rechargeSub}>
+              Tu saldo: {formatLi(diamonds)} · recarga una vez y pide tu moto en 2 toques
+            </Text>
+          </View>
+          <PressableScale
+            variant="solid"
+            accent={theme.colors.diamond}
+            style={styles.rechargeBtn}
+            onPress={() => onRecharge?.()}
+            accessibilityLabel="Recargar saldo Li⁺"
+          >
+            <Text style={styles.rechargeBtnText}>Recargar</Text>
+          </PressableScale>
+        </Animated.View>
+      ) : null}
 
       {activeRide ? (
         <Animated.View entering={enter(1)}>
@@ -204,7 +234,7 @@ export const PassengerHome: React.FC<Props> = ({
         </View>
         <View style={styles.heroEdge} pointerEvents="none" />
 
-        <Text style={styles.heroTitle}>¿A dónde vas hoy?</Text>
+        <Text style={styles.heroTitle}>Elige tu ruta</Text>
         <Pressable
           onPress={onPickZone}
           style={({ pressed }) => [styles.zoneChip, pressed && styles.pressed]}
@@ -538,14 +568,72 @@ const styles = themed(() => ({
   },
   hello: {
     fontFamily: theme.fonts.regular,
-    fontSize: 15,
-    color: theme.colors.textSecondary,
+    fontSize: 14,
+    color: theme.colors.textMuted,
   },
   name: {
     fontFamily: theme.fonts.bold,
-    fontSize: 34,
+    fontSize: 28,
+    lineHeight: 34,
     color: theme.colors.textPrimary,
-    letterSpacing: -0.8,
+    letterSpacing: -0.6,
+    marginTop: 2,
+  },
+  nameHighlight: {
+    color: theme.colors.primary,
+  },
+  rechargeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.surface,
+    backgroundImage: theme.fx.tint(theme.colors.diamond),
+    borderWidth: 1,
+    borderColor: `${theme.colors.diamond}44`,
+    boxShadow: theme.fx.cardGlow(theme.colors.diamond),
+    overflow: 'hidden',
+  },
+  rechargeBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: `${theme.colors.diamond}24`,
+    borderWidth: 1,
+    borderColor: `${theme.colors.diamond}66`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rechargeBadgeText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 16,
+    color: theme.colors.diamond,
+  },
+  rechargeTitle: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
+  },
+  rechargeSub: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  rechargeBtn: {
+    paddingHorizontal: 14,
+    minHeight: 38,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.diamond,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rechargeBtnText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 13,
+    color: theme.colors.bgDark,
   },
   activeRide: {
     flexDirection: 'row',
