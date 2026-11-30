@@ -45,6 +45,16 @@ export function useBcvRate(): BcvRate | null {
 
 const bsFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** "Li⁺ 12,50": formato único de los iones en toda la app. */
+export function formatLi(amount: number): string {
+  return `Li⁺ ${bsFormat.format(amount)}`;
+}
+
+/** "$12,50": formato único de los precios en dólares. */
+export function formatUsd(amount: number): string {
+  return `$${bsFormat.format(amount)}`;
+}
+
 /** "Bs 2.654,25" o cadena vacía si aún no hay tasa. */
 export function formatBs(usd: number, rate: BcvRate | null): string {
   return rate ? `Bs ${bsFormat.format(usd * rate.rate)}` : '';

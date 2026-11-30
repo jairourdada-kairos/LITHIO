@@ -17,7 +17,7 @@ import { FormField } from './FormField';
 import { PrimaryButton } from './brand/PrimaryButton';
 import { apiService, BinancePayDestination, LinkPerson, PagoMovilDestination, TopupMethod, WorkshopItem } from '../services/api';
 import { photoFormValue, pickDocumentPhoto } from '../services/avatar';
-import { formatBs, useBcvRate } from '../services/rates';
+import { formatBs, formatLi, useBcvRate } from '../services/rates';
 import type { WalletAction } from '../screens/shared/WalletScreen';
 
 interface Props {
@@ -29,6 +29,8 @@ interface Props {
   binancePay?: BinancePayDestination | null;
   /** Método con el que se abre la recarga. */
   initialTopupMethod?: TopupMethod;
+  /** Monto inicial para recargar (p. ej. el faltante de un viaje). */
+  initialAmount?: number;
   onClose: () => void;
   /** Se llama tras una operación exitosa para recargar la billetera. */
   onDone: () => void;
@@ -67,7 +69,16 @@ type DonationMethod = 'diamantes' | 'pago_movil';
 const BINANCE_MESSAGE =
   'Envía el monto en USDT por Binance Pay a esta cuenta, escribe el ID de la orden y adjunta la captura. Los iones se acreditan cuando el administrador lo verifique.';
 
-export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil, binancePay = null, initialTopupMethod, onClose, onDone }) => {
+export const WalletActionSheet: React.FC<Props> = ({
+  action,
+  balance,
+  pagoMovil,
+  binancePay = null,
+  initialTopupMethod,
+  initialAmount,
+  onClose,
+  onDone,
+}) => {
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const bcv = useBcvRate();
@@ -79,18 +90,20 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [donationMethod, setDonationMethod] = useState<DonationMethod>('diamantes');
+  const [donationMoreOpen, setDonationMoreOpen] = useState(false);
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [topupMethod, setTopupMethod] = useState<TopupMethod>('pago_movil');
 
   useEffect(() => {
     let cancelled = false;
-    setAmount('');
+    setAmount(action === 'recargar' && initialAmount && initialAmount > 0 ? initialAmount.toFixed(2) : '');
     setText('');
     setNote('');
     setRecipient(null);
     setError(undefined);
     setBusy(false);
     setDonationMethod('diamantes');
+    setDonationMoreOpen(false);
     setReceiptUri(null);
     setTopupMethod(initialTopupMethod === 'binance_pay' && binancePay ? 'binance_pay' : 'pago_movil');
     if (action === 'enviar') {
@@ -154,7 +167,7 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
       return;
     }
     if (!paysByPagoMovil && value > balance) {
-      setError(`Tu saldo es Li⁺ ${balance.toFixed(2)}.`);
+      setError(`Tu saldo es ${formatLi(balance)}.`);
       return;
     }
     setBusy(true);
@@ -169,16 +182,16 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
       } else if (action === 'enviar') {
         if (!recipient) throw new Error('Elige a qué enlace enviarle.');
         await apiService.sendDiamonds(recipient, value, note.trim());
-        finish('Iones enviados', `Enviaste Li⁺ ${value.toFixed(2)}.`);
+        finish('Iones enviados', `Enviaste ${formatLi(value)}.`);
       } else if (action === 'donar' && donationMethod === 'pago_movil') {
         if (text.replace(/[\s-]/g, '').length < 4) throw new Error('Escribe la referencia del Pago Móvil.');
         if (!receiptUri) throw new Error('Adjunta la captura del Pago Móvil.');
         const tx = await apiService.donate(value, 'pago_movil', text.trim());
         const sent = await sendReceipt(tx.id);
-        finish('¡Gracias por donar!', `Tu donación de Li⁺ ${value.toFixed(2)} se suma al fondo cuando el administrador la confirme.${receiptNote(sent)}`);
+        finish('¡Gracias por donar!', `Tu donación de ${formatLi(value)} se suma al fondo cuando el administrador la confirme.${receiptNote(sent)}`);
       } else if (action === 'donar') {
         await apiService.donate(value);
-        finish('¡Gracias por donar!', `Aportaste Li⁺ ${value.toFixed(2)} al Fondo Solidario LITHIO.`);
+        finish('¡Gracias por donar!', `Aportaste ${formatLi(value)} al Fondo Solidario LITHIO.`);
       } else if (action === 'retirar') {
         if (text.trim().length < 6) throw new Error('Indica tu Pago Móvil o cuenta para recibir.');
         await apiService.requestWithdrawal(value, text.trim());
@@ -193,7 +206,7 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
 
   const redeem = (item: WorkshopItem) => {
     if (busy) return;
-    Alert.alert(item.title, `Pagarás Li⁺ ${item.cost.toFixed(2)} del saldo. ¿Confirmas?`, [
+    Alert.alert(item.title, `Pagarás ${formatLi(item.cost)} del saldo. ¿Confirmas?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Canjear',
@@ -226,26 +239,45 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
             <Text style={styles.title}>{copy.title}</Text>
             <Text style={styles.message}>{byBinance ? BINANCE_MESSAGE : copy.message}</Text>
             {action === 'donar' ? (
-              <View style={styles.chips} accessibilityRole="radiogroup">
-                {(['diamantes', 'pago_movil'] as const).map((method) => {
-                  const selected = donationMethod === method;
-                  return (
-                    <Pressable
-                      key={method}
-                      onPress={() => {
-                        setDonationMethod(method);
-                        setError(undefined);
-                      }}
-                      style={[styles.chip, selected && styles.chipActive]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                    >
-                      <Text style={[styles.chipText, selected && styles.chipTextActive]}>
-                        {method === 'diamantes' ? 'Con iones Li⁺' : 'Por Pago Móvil'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+              <View style={styles.donationMethods} accessibilityRole="radiogroup">
+                <Pressable
+                  onPress={() => {
+                    setDonationMethod('diamantes');
+                    setError(undefined);
+                  }}
+                  style={[styles.chip, styles.chipCentered, donationMethod === 'diamantes' && styles.chipActive]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: donationMethod === 'diamantes' }}
+                >
+                  <Text style={[styles.chipText, donationMethod === 'diamantes' && styles.chipTextActive]}>
+                    Con iones Li⁺
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setDonationMoreOpen((open) => !open)}
+                  style={[styles.chip, styles.chipCentered]}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: donationMoreOpen }}
+                >
+                  <Text style={styles.chipText}>
+                    Más métodos de pago {donationMoreOpen ? '▴' : '▾'}
+                  </Text>
+                </Pressable>
+                {donationMoreOpen ? (
+                  <Pressable
+                    onPress={() => {
+                      setDonationMethod('pago_movil');
+                      setError(undefined);
+                    }}
+                    style={[styles.chip, styles.chipCentered, donationMethod === 'pago_movil' && styles.chipActive]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: donationMethod === 'pago_movil' }}
+                  >
+                    <Text style={[styles.chipText, donationMethod === 'pago_movil' && styles.chipTextActive]}>
+                      Por Pago Móvil
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
             {action === 'recargar' && binancePay ? (
@@ -271,7 +303,7 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
                 })}
               </View>
             ) : null}
-            {!paysByPagoMovil ? <Text style={styles.balance}>Disponible: Li⁺ {balance.toFixed(2)}</Text> : null}
+            {!paysByPagoMovil ? <Text style={styles.balance}>Disponible: {formatLi(balance)}</Text> : null}
             {paysByPagoMovil ? (
               byBinance && binancePay ? <BinancePayCard destination={binancePay} /> : <PagoMovilCard destination={pagoMovil} />
             ) : null}
@@ -296,7 +328,7 @@ export const WalletActionSheet: React.FC<Props> = ({ action, balance, pagoMovil,
                         <Text style={styles.optionTitle}>{item.title}</Text>
                         {item.description ? <Text style={styles.message}>{item.description}</Text> : null}
                       </View>
-                      <Text style={styles.cost}>Li⁺ {item.cost.toFixed(2)}</Text>
+                      <Text style={styles.cost}>{formatLi(item.cost)}</Text>
                     </Pressable>
                   );
                 })
@@ -543,6 +575,9 @@ const styles = themed(() => ({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
+  },
+  donationMethods: {
     gap: 8,
   },
   chip: {

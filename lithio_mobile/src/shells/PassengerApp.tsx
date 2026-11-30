@@ -94,7 +94,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
   const [driverNotice, setDriverNotice] = useState<RideNotice | null>(null);
   const lastTotalRef = useRef<number | null>(null);
   // Petición de abrir la recarga de iones (desde un viaje, la tienda o el aviso de bienvenida).
-  const [recharge, setRecharge] = useState<{ method: TopupMethod; nonce: number } | null>(null);
+  const [recharge, setRecharge] = useState<{ method: TopupMethod; amount?: number; nonce: number } | null>(null);
   const [tutorialChecked, setTutorialChecked] = useState(false);
   const [aboutVisible, setAboutVisible] = useState(false);
   const [tutorialVisible, setTutorialVisible] = useState(false);
@@ -293,12 +293,12 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
     return () => sub.remove();
   }, [overlay, tab, pending, reviewTarget, urgent, zonePickerVisible]);
 
-  const openRecharge = useCallback((method: TopupMethod = 'pago_movil') => {
+  const openRecharge = useCallback((method: TopupMethod = 'pago_movil', amount?: number) => {
     setPending(null);
     setUrgent(null);
     setOverlay(null);
     setTab('wallet');
-    setRecharge({ method, nonce: Date.now() });
+    setRecharge({ method, amount, nonce: Date.now() });
   }, []);
 
   // Cuenta nueva: avisa una sola vez de los iones de bienvenida e invita a recargar.

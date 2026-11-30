@@ -16,7 +16,7 @@ import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import { apiService, TopupMethod, WalletInfo, WalletTransaction } from '../../services/api';
 import { WalletActionSheet } from '../../components/WalletActionSheet';
 import { WalletFeIntroModal, shouldShowWalletFeIntro } from '../../components/TutorialModal';
-import { formatBs, useBcvRate } from '../../services/rates';
+import { formatBs, formatLi, useBcvRate } from '../../services/rates';
 import { photoFormValue, pickDocumentPhoto } from '../../services/avatar';
 import type { SessionRole } from '../../services/session';
 import { personName, plural } from '../../utils/text';
@@ -26,8 +26,8 @@ export type WalletAction = 'recargar' | 'enviar' | 'donar' | 'retirar' | 'taller
 interface Props {
   role: SessionRole;
   reloadKey: number;
-  /** Abre la recarga con ese método; `nonce` cambia en cada petición. */
-  recharge?: { method: TopupMethod; nonce: number } | null;
+  /** Abre la recarga con ese método y monto opcional; `nonce` cambia en cada petición. */
+  recharge?: { method: TopupMethod; amount?: number; nonce: number } | null;
 }
 
 const KIND_ICONS: Record<string, IconName> = {
@@ -51,13 +51,16 @@ const RECEIPT_KINDS = new Set(['recarga', 'donacion_pm']);
 export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => {
   const [action, setAction] = useState<WalletAction | null>(null);
   const [topupMethod, setTopupMethod] = useState<TopupMethod>('pago_movil');
+  const [topupAmount, setTopupAmount] = useState<number | undefined>(undefined);
   const rechargeNonce = recharge?.nonce;
   const rechargeMethod = recharge?.method;
+  const rechargeAmount = recharge?.amount;
   useEffect(() => {
     if (!rechargeNonce) return;
     setTopupMethod(rechargeMethod ?? 'pago_movil');
+    setTopupAmount(rechargeAmount);
     setAction('recargar');
-  }, [rechargeNonce, rechargeMethod]);
+  }, [rechargeNonce, rechargeMethod, rechargeAmount]);
   const bcv = useBcvRate();
   const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -98,7 +101,6 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
           { key: 'enviar', label: 'A un enlace', icon: 'paper-plane-outline' },
         ]
       : [
-          { key: 'recargar', label: 'Recargar', icon: 'plus-outline', primary: true },
           { key: 'enviar', label: 'A un enlace', icon: 'paper-plane-outline' },
           { key: 'donar', label: 'Donar', icon: 'heart-outline' },
         ];
@@ -140,6 +142,19 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
             Tasa BCV {bcv.is_current ? 'de hoy' : `del ${bcv.date}`}: {formatBs(1, bcv)}
           </Text>
         ) : null}
+        {role === 'pasajero' ? (
+          <PressableScale
+            variant="solid"
+            accent={theme.colors.primary}
+            containerStyle={styles.primaryActionWrap}
+            style={styles.primaryAction}
+            onPress={() => setAction('recargar')}
+            accessibilityLabel="Recargar Li⁺"
+          >
+            <Icon name="plus-outline" size={20} color={theme.colors.onPrimary} />
+            <Text style={styles.primaryActionLabel}>Recargar Li⁺</Text>
+          </PressableScale>
+        ) : null}
         <View style={styles.actions}>
           {actions.map((action) => (
             <PressableScale variant="glass"
@@ -177,7 +192,7 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
             <Text style={styles.fundTitle}>Fondo Solidario LITHIO</Text>
             <Text style={styles.fundBody}>Tus donaciones pagan viajes a estudiantes que lo necesitan.</Text>
             <View style={styles.fundStats}>
-              <Text style={styles.fundValue}>Li⁺ {(wallet?.fund.donated ?? 0).toFixed(2)}</Text>
+              <Text style={styles.fundValue}>{formatLi(wallet?.fund.donated ?? 0)}</Text>
               <Text style={styles.muted}> donados · {plural(wallet?.fund.donors ?? 0, 'donante')}</Text>
             </View>
           </View>
@@ -212,9 +227,11 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
       pagoMovil={wallet?.pago_movil ?? null}
       binancePay={wallet?.binance_pay ?? null}
       initialTopupMethod={topupMethod}
+      initialAmount={topupAmount}
       onClose={() => {
         setAction(null);
         setTopupMethod('pago_movil');
+        setTopupAmount(undefined);
       }}
       onDone={load}
     />
@@ -344,10 +361,28 @@ const styles = themed(() => ({
     marginVertical: 6,
     letterSpacing: -0.5,
   },
+  primaryActionWrap: {
+    alignSelf: 'stretch',
+    marginTop: 18,
+  },
+  primaryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 48,
+    borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.primary,
+  },
+  primaryActionLabel: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.onPrimary,
+  },
   actions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 20,
+    marginTop: 14,
     alignSelf: 'stretch',
   },
   action: {

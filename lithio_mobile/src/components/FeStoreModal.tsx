@@ -17,6 +17,7 @@ import { ScreenTitle, SectionLabel } from './ui/Decor';
 import { hapticSuccess } from '../services/haptics';
 import { Reveal, SkeletonCard } from './ui/Motion';
 import { apiService, FeCombo, FeStore, GradeVoucher } from '../services/api';
+import { formatLi } from '../services/rates';
 import { TAB_BAR_HEIGHT } from './nav/BottomTabBar';
 import { photoFormValue, pickDocumentPhoto } from '../services/avatar';
 import { WalletFeIntroModal } from './TutorialModal';
@@ -116,14 +117,14 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
     if (diamonds < combo.price) {
       Alert.alert(
         'Te faltan iones',
-        `Este combo cuesta Li⁺ ${combo.price.toFixed(2)} y tienes Li⁺ ${diamonds.toFixed(2)}. Recarga tu billetera y vuelve.`,
+        `Este combo cuesta ${formatLi(combo.price)} y tienes ${formatLi(diamonds)}. Recarga tu billetera y vuelve.`,
         onRecharge ? [{ text: 'Cancelar', style: 'cancel' }, { text: 'Recargar', onPress: onRecharge }] : undefined,
       );
       return;
     }
     Alert.alert(
       combo.title,
-      `Pagarás Li⁺ ${combo.price.toFixed(2)} de tu billetera y recibirás ${combo.passes} pases al instante. Cada pase es un viaje en rutas internas (dentro del IVIC).`,
+      `Pagarás ${formatLi(combo.price)} de tu billetera y recibirás ${combo.passes} pases al instante. Cada pase es un viaje en rutas internas (dentro del IVIC).`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -221,7 +222,7 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                   <Text style={styles.tileLabel}>Fe</Text>
                 </View>
                 <View style={styles.tile} accessibilityLabel={`${diamonds.toFixed(2)} iones`}>
-                  <Text style={[styles.tileValue, { color: theme.colors.diamond }]}>Li⁺ {diamonds.toFixed(2)}</Text>
+                  <Text style={[styles.tileValue, { color: theme.colors.diamond }]}>{formatLi(diamonds)}</Text>
                   <Text style={styles.tileLabel}>Iones</Text>
                 </View>
                 <View style={styles.tile} accessibilityLabel={`${store?.ride_passes ?? 0} pases de viaje`}>
@@ -255,11 +256,11 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                           <Text style={styles.comboGemText}>{combo.passes}</Text>
                         </View>
                         <Text style={styles.comboTitle}>{combo.passes} viajes</Text>
-                        <Text style={styles.comboPrice}>{busy === combo.id ? 'Comprando…' : `Li⁺ ${combo.price.toFixed(2)}`}</Text>
+                        <Text style={styles.comboPrice}>{busy === combo.id ? 'Comprando…' : formatLi(combo.price)}</Text>
                         <Text style={[styles.comboUnit, diamonds < combo.price && { color: theme.colors.gold }]}>
                           {diamonds < combo.price
-                            ? `Te faltan Li⁺ ${(combo.price - diamonds).toFixed(2)}`
-                            : `Li⁺ ${(combo.price / combo.passes).toFixed(2)} por viaje`}
+                            ? `Te faltan ${formatLi(combo.price - diamonds)}`
+                            : `${formatLi(combo.price / combo.passes)} por viaje`}
                         </Text>
                       </PressableScale>
                       </Reveal>

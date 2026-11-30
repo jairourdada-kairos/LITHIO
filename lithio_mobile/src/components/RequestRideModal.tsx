@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Text, View, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, View, Modal, ScrollView } from 'react-native';
 import { theme, themed } from '../constants/theme';
 import { Driver, PaymentMethod } from '../types';
 import { apiService, FeCoupon, TopupMethod } from '../services/api';
-import { formatBs, useBcvRate } from '../services/rates';
+import { formatBs, formatLi, formatUsd, useBcvRate } from '../services/rates';
+import { PressableScale } from './brand/PressableScale';
 
 /** Mínimo para pagar un viaje con iones (igual que en el servidor). */
 export const MIN_DIAMOND_PAYMENT = 0.5;
@@ -11,9 +12,8 @@ export const MIN_DIAMOND_PAYMENT = 0.5;
 /** Lo que se elige en pantalla: Binance Pay no paga el viaje, lleva a recargar iones. */
 type PaymentChoice = PaymentMethod | 'binance_pay';
 
-// Orden fijo de los métodos: Iones, Efectivo, Pago Móvil y Binance Pay.
+// Li⁺ va primero y aparte; estos viven en «Más métodos de pago».
 const PAYMENT_OPTIONS: { key: PaymentChoice; label: string; icon: string; sub: string }[] = [
-  { key: 'diamantes', label: 'Iones Li⁺', icon: 'Li⁺', sub: '' },
   { key: 'efectivo', label: 'Efectivo', icon: '💵', sub: 'Al conductor' },
   { key: 'pago_movil', label: 'Pago Móvil', icon: '📲', sub: 'Al conductor' },
   { key: 'binance_pay', label: 'Binance Pay', icon: '🔶', sub: 'Recarga Li⁺' },
@@ -31,8 +31,8 @@ interface RequestRideModalProps {
   routeScope?: 'interna' | 'externa';
   onClose: () => void;
   onConfirm: (paymentMethod: PaymentMethod, couponId?: number) => Promise<void> | void;
-  /** Cierra la confirmación y abre la recarga de iones con ese método. */
-  onRecharge?: (method: TopupMethod) => void;
+  /** Cierra la confirmación y abre la recarga de iones con ese método (y el monto que falta). */
+  onRecharge?: (method: TopupMethod, amount?: number) => void;
 }
 
 export const RequestRideModal: React.FC<RequestRideModalProps> = ({
@@ -49,11 +49,11 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
   onRecharge,
 }) => {
   const bcv = useBcvRate();
-  const [paymentMethod, setPaymentMethod] = useState<PaymentChoice>('efectivo');
+  // Los iones son el pago principal: vienen elegidos al abrir.
+  const [paymentMethod, setPaymentMethod] = useState<PaymentChoice>('diamantes');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [passes, setPasses] = useState(0);
   const [binanceAvailable, setBinanceAvailable] = useState(false);
-  // Mientras el usuario no elija, se propone el mejor método disponible.
-  const picked = useRef(false);
   const [coupons, setCoupons] = useState<FeCoupon[]>([]);
   const [couponId, setCouponId] = useState<number | undefined>(undefined);
   const [diamonds, setDiamonds] = useState<number | null>(null);
@@ -68,7 +68,8 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
     setPasses(0);
     setSubmitting(false);
     setError(null);
-    picked.current = false;
+    setPaymentMethod('diamantes');
+    setMoreOpen(false);
     apiService
       .getFeStore()
       .then((store) => {
@@ -97,33 +98,27 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
   const coupon = coupons.find((c) => c.id === couponId);
   const finalFare = coupon ? Math.round(fareAmount * (100 - coupon.percent)) / 100 : fareAmount;
 
-  // Iones: la tarifa debe ser de Li⁺ 0.50 o más y el saldo debe alcanzar.
-  const diamondBlock =
-    finalFare < MIN_DIAMOND_PAYMENT
-      ? `Mínimo Li⁺ ${MIN_DIAMOND_PAYMENT.toFixed(2)}`
-      : diamonds === null
-        ? 'Saldo no disponible'
-        : diamonds < finalFare
-          ? 'Saldo insuficiente'
-          : null;
+  // Iones: la tarifa debe ser de Li⁺ 0,50 o más. Si el saldo no alcanza, se ofrece recargar lo que falta.
+  const belowMin = finalFare < MIN_DIAMOND_PAYMENT;
+  const shortfall =
+    !belowMin && diamonds !== null && diamonds < finalFare ? Math.ceil((finalFare - diamonds) * 100 - 1e-6) / 100 : 0;
+  const liSelected = paymentMethod === 'diamantes';
+  const needsRecharge = liSelected && shortfall > 0;
 
-  // Si un cupón deja la tarifa por debajo del mínimo, se vuelve a efectivo.
+  // Con un cupón la tarifa puede quedar bajo el mínimo: se abren los otros métodos.
   useEffect(() => {
-    if (paymentMethod === 'diamantes' && diamondBlock) setPaymentMethod('efectivo');
-  }, [paymentMethod, diamondBlock]);
+    if (!visible || !belowMin || paymentMethod !== 'diamantes') return;
+    setPaymentMethod('efectivo');
+    setMoreOpen(true);
+  }, [visible, belowMin, paymentMethod]);
 
   const canUsePass = routeScope === 'interna' && passes > 0;
-  // Propuesta inicial: pase de combo, luego iones y, si no alcanzan, efectivo.
-  useEffect(() => {
-    if (!visible || picked.current) return;
-    setPaymentMethod(canUsePass ? 'pase' : diamondBlock ? 'efectivo' : 'diamantes');
-  }, [visible, canUsePass, diamondBlock]);
 
   const pick = (choice: PaymentChoice) => {
     if (submitting) return;
-    picked.current = true;
     setError(null);
     setPaymentMethod(choice);
+    if (choice !== 'diamantes') setMoreOpen(true);
     if (choice === 'pase') setCouponId(undefined); // Un pase no se combina con cupones.
   };
 
@@ -132,6 +127,10 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
     setError(null);
     if (paymentMethod === 'binance_pay') {
       onRecharge?.('binance_pay');
+      return;
+    }
+    if (needsRecharge) {
+      onRecharge?.('pago_movil', shortfall);
       return;
     }
     setSubmitting(true);
@@ -171,7 +170,8 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
           {/* Encabezado */}
           <View style={styles.header}>
             <Text style={styles.title}>Confirmar Viaje</Text>
-            <TouchableOpacity
+            <PressableScale
+              variant="glass"
               onPress={onClose}
               disabled={submitting}
               style={styles.closeBtn}
@@ -179,7 +179,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
               accessibilityLabel="Cerrar"
             >
               <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -226,51 +226,127 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
               )}
             </View>
 
-            {/* Métodos de pago, en orden: Iones, Efectivo, Pago Móvil y Binance Pay. */}
+            {/* Métodos de pago: Li⁺ primero y aparte; el resto en «Más métodos de pago». */}
             <Text style={styles.sectionHeading}>💳 Método de Pago:</Text>
-            {canUsePass ? (
-              <TouchableOpacity
-                style={[styles.passBtn, paymentMethod === 'pase' && styles.paymentBtnActive]}
-                onPress={() => pick('pase')}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: paymentMethod === 'pase' }}
-              >
-                <Text style={styles.paymentIcon}>🎟️</Text>
-                <View style={styles.passText}>
-                  <Text style={[styles.paymentText, styles.passTitle, paymentMethod === 'pase' && styles.paymentTextActive]}>
-                    Usar un pase de combo
-                  </Text>
-                  <Text style={[styles.paymentSub, styles.passTitle]}>Te quedan {passes} · no gastas iones</Text>
+            <PressableScale
+              variant="glass"
+              accent={theme.colors.diamond}
+              style={[
+                styles.liCard,
+                liSelected && !belowMin && styles.liCardActive,
+                belowMin && styles.paymentBtnDisabled,
+              ]}
+              onPress={() => pick('diamantes')}
+              disabled={belowMin || submitting}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: liSelected && !belowMin, disabled: belowMin || submitting }}
+            >
+              <View style={styles.liCardTop}>
+                <View style={styles.liBadge}>
+                  <Text style={styles.liBadgeText}>Li⁺</Text>
                 </View>
-              </TouchableOpacity>
-            ) : null}
-            <View style={styles.paymentOptions} accessibilityRole="radiogroup">
-              {PAYMENT_OPTIONS.map((option) => {
-                const blocked =
-                  option.key === 'diamantes' ? diamondBlock : option.key === 'binance_pay' && !binanceAvailable ? 'No disponible' : null;
-                const selected = paymentMethod === option.key;
-                const sub = option.key === 'diamantes' ? diamondBlock ?? `Li⁺ ${(diamonds ?? 0).toFixed(2)}` : blocked ?? option.sub;
-                return (
-                  <TouchableOpacity
-                    key={option.key}
-                    style={[styles.paymentBtn, selected && styles.paymentBtnActive, blocked ? styles.paymentBtnDisabled : null]}
-                    onPress={() => pick(option.key)}
-                    disabled={Boolean(blocked)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected, disabled: Boolean(blocked) }}
-                    accessibilityHint={blocked ?? undefined}
-                  >
-                    <Text style={[styles.paymentIcon, option.key === 'diamantes' && { color: theme.colors.diamond }]}>{option.icon}</Text>
-                    <Text style={[styles.paymentText, selected && styles.paymentTextActive]}>{option.label}</Text>
-                    <Text style={styles.paymentSub}>{sub}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                <View style={styles.passText}>
+                  <Text style={[styles.liTitle, liSelected && !belowMin && styles.liTitleActive]}>
+                    Iones Li⁺
+                  </Text>
+                  <Text style={styles.liBalance}>
+                    {diamonds === null ? 'Consultando saldo…' : `Saldo: ${formatLi(diamonds)}`}
+                  </Text>
+                </View>
+                <View style={styles.liCostBox}>
+                  <Text style={styles.liCostLabel}>Viaje</Text>
+                  <Text style={styles.liCostValue}>{formatLi(finalFare)}</Text>
+                </View>
+              </View>
 
-            {paymentMethod === 'diamantes' ? (
+              {belowMin ? (
+                <Text style={styles.liWarningText}>
+                  Mínimo {formatLi(MIN_DIAMOND_PAYMENT)} para pagar con Li⁺. Usa Más métodos.
+                </Text>
+              ) : needsRecharge ? (
+                <View style={styles.liShortfallBox}>
+                  <Text style={styles.liShortfallText}>
+                    Te faltan {formatLi(shortfall)} · Recargar lo que falta
+                  </Text>
+                  <Text style={styles.liShortfallNote}>
+                    La recarga la aprueba el administrador. Mientras tanto puedes pagar en efectivo en Más métodos.
+                  </Text>
+                </View>
+              ) : null}
+            </PressableScale>
+
+            {canUsePass ? (
+              <PressableScale
+                variant="glass"
+                style={[styles.passNoteBtn, paymentMethod === 'pase' && styles.paymentBtnActive]}
+                onPress={() => pick('pase')}
+                disabled={submitting}
+                accessibilityRole="button"
+              >
+                <Text style={styles.passNoteText}>
+                  🎟️ Tienes {passes} {passes === 1 ? 'pase' : 'pases'} · usar uno
+                </Text>
+              </PressableScale>
+            ) : null}
+
+            <PressableScale
+              variant="glass"
+              style={styles.moreToggle}
+              onPress={() => setMoreOpen((open) => !open)}
+              disabled={submitting}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: moreOpen }}
+            >
+              <Text style={styles.moreToggleText}>
+                Más métodos de pago {moreOpen ? '▴' : '▾'}
+              </Text>
+            </PressableScale>
+
+            {moreOpen ? (
+              <View style={styles.paymentOptions} accessibilityRole="radiogroup">
+                {PAYMENT_OPTIONS.map((option) => {
+                  const blocked = option.key === 'binance_pay' && !binanceAvailable ? 'No disponible' : null;
+                  const selected = paymentMethod === option.key;
+                  const sub = blocked ?? option.sub;
+                  return (
+                    <PressableScale
+                      key={option.key}
+                      variant="glass"
+                      containerStyle={[styles.paymentOptionCell, !canUsePass && styles.paymentOptionCellThird]}
+                      style={[styles.paymentBtn, selected && styles.paymentBtnActive, blocked ? styles.paymentBtnDisabled : null]}
+                      onPress={() => pick(option.key)}
+                      disabled={Boolean(blocked) || submitting}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected, disabled: Boolean(blocked) || submitting }}
+                      accessibilityHint={blocked ?? undefined}
+                    >
+                      <Text style={styles.paymentIcon}>{option.icon}</Text>
+                      <Text style={[styles.paymentText, selected && styles.paymentTextActive]}>{option.label}</Text>
+                      <Text style={styles.paymentSub}>{sub}</Text>
+                    </PressableScale>
+                  );
+                })}
+                {canUsePass ? (
+                  <PressableScale
+                    variant="glass"
+                    containerStyle={styles.paymentOptionCell}
+                    style={[styles.paymentBtn, paymentMethod === 'pase' && styles.paymentBtnActive]}
+                    onPress={() => pick('pase')}
+                    disabled={submitting}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: paymentMethod === 'pase', disabled: submitting }}
+                  >
+                    <Text style={styles.paymentIcon}>🎟️</Text>
+                    <Text style={[styles.paymentText, paymentMethod === 'pase' && styles.paymentTextActive]}>Pase</Text>
+                    <Text style={styles.paymentSub}>Quedan {passes}</Text>
+                  </PressableScale>
+                ) : null}
+              </View>
+            ) : null}
+
+            {liSelected && !needsRecharge && !belowMin ? (
               <Text style={[styles.referenceHint, styles.diamondHint]}>
-                Se retienen Li⁺ {finalFare.toFixed(2)} de tu billetera y pasan al conductor al terminar el viaje. Si se cancela, te los devolvemos.
+                Se retienen {formatLi(finalFare)} de tu billetera y pasan al conductor al terminar el viaje. Si se cancela, te los devolvemos.
               </Text>
             ) : null}
             {paymentMethod === 'pase' ? (
@@ -310,8 +386,9 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
                   {coupons.map((c) => {
                     const selected = c.id === couponId;
                     return (
-                      <TouchableOpacity
+                      <PressableScale
                         key={c.id}
+                        variant="glass"
                         style={[styles.couponChip, selected && styles.couponChipActive]}
                         onPress={() => {
                           if (submitting) return;
@@ -325,13 +402,13 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
                         <Text style={[styles.couponChipText, selected && styles.couponChipTextActive]}>
                           {c.percent === 100 ? 'Gratis' : `−${c.percent}%`}
                         </Text>
-                      </TouchableOpacity>
+                      </PressableScale>
                     );
                   })}
                 </View>
                 {coupon ? (
                   <Text style={styles.referenceHint}>
-                    Pagas ${finalFare.toFixed(2)} en lugar de ${fareAmount.toFixed(2)}.
+                    Pagas {formatUsd(finalFare)} en lugar de {formatUsd(fareAmount)}.
                   </Text>
                 ) : null}
               </View>
@@ -350,7 +427,7 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
               <Text style={styles.totalLabel}>Tarifa Estimada:</Text>
               <View style={styles.totalValues}>
                 <Text style={styles.totalAmount}>
-                  {paymentMethod === 'pase' ? '1 pase de combo' : `$${finalFare.toFixed(2)} USD`}
+                  {paymentMethod === 'pase' ? '1 pase de combo' : liSelected ? formatLi(finalFare) : `${formatUsd(finalFare)} USD`}
                 </Text>
                 {bcv && paymentMethod !== 'pase' ? <Text style={styles.totalBs}>{formatBs(finalFare, bcv)} · tasa BCV</Text> : null}
               </View>
@@ -358,22 +435,25 @@ export const RequestRideModal: React.FC<RequestRideModalProps> = ({
 
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-            <TouchableOpacity
+            <PressableScale
+              variant="solid"
+              accent={theme.colors.primary}
               style={[styles.confirmBtn, submitting && styles.paymentBtnDisabled]}
               onPress={() => void handleConfirm()}
               disabled={submitting}
               accessibilityRole="button"
               accessibilityState={{ busy: submitting, disabled: submitting }}
-              activeOpacity={0.85}
             >
               <Text style={styles.confirmBtnText}>
                 {submitting
                   ? 'Solicitando viaje…'
                   : paymentMethod === 'binance_pay'
                     ? 'Recargar con Binance Pay'
-                    : `Solicitar a ${driver.name.split(' ')[0]}`}
+                    : needsRecharge
+                      ? 'Recargar lo que falta'
+                      : `Solicitar a ${driver.name.split(' ')[0]}`}
               </Text>
-            </TouchableOpacity>
+            </PressableScale>
           </ScrollView>
         </View>
       </View>
@@ -597,11 +677,136 @@ const styles = themed(() => ({
     color: theme.colors.textPrimary,
     marginBottom: 8,
   },
+  liCard: {
+    backgroundColor: theme.colors.cardElevated,
+    borderRadius: theme.radius.md,
+    borderWidth: 1.5,
+    borderColor: theme.colors.cardBorder,
+    padding: 14,
+    marginBottom: 10,
+    gap: 10,
+  },
+  liCardActive: {
+    borderColor: theme.colors.diamond,
+    backgroundColor: theme.colors.primarySoft,
+  },
+  liCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  liBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: `${theme.colors.diamond}22`,
+    borderWidth: 1,
+    borderColor: `${theme.colors.diamond}55`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liBadgeText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.diamond,
+  },
+  liTitle: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
+  },
+  liTitleActive: {
+    color: theme.colors.diamond,
+  },
+  liBalance: {
+    fontFamily: theme.fonts.mono,
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  liCostBox: {
+    alignItems: 'flex-end',
+  },
+  liCostLabel: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 11,
+    color: theme.colors.textMuted,
+  },
+  liCostValue: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
+  },
+  liWarningText: {
+    fontFamily: theme.fonts.medium,
+    fontSize: 12,
+    color: theme.colors.textMuted,
+  },
+  liShortfallBox: {
+    backgroundColor: theme.colors.goldSoft,
+    borderRadius: theme.radius.sm,
+    borderWidth: 1,
+    borderColor: `${theme.colors.gold}4D`,
+    padding: 10,
+    gap: 4,
+  },
+  liShortfallText: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 12,
+    color: theme.colors.gold,
+  },
+  liShortfallNote: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 11,
+    lineHeight: 16,
+    color: theme.colors.textSecondary,
+  },
+  passNoteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: theme.radius.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.cardBorder,
+    backgroundColor: theme.colors.cardElevated,
+  },
+  passNoteText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 13,
+    color: theme.colors.primary,
+  },
+  moreToggle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: theme.radius.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.cardBorder,
+    backgroundColor: theme.colors.surface,
+  },
+  moreToggleText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 13,
+    color: theme.colors.textSecondary,
+  },
   paymentOptions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: 12,
+  },
+  paymentOptionCell: {
+    flexBasis: '46%',
+    flexGrow: 1,
+  },
+  // Sin pases quedan 3 métodos: una sola fila de 3 iguales.
+  paymentOptionCellThird: {
+    flexBasis: '30%',
   },
   passBtn: {
     flexDirection: 'row',
