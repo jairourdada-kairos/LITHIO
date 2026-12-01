@@ -21,6 +21,7 @@ import { theme, themed } from '../../constants/theme';
 import { TopBar, greeting } from '../../components/home/TopBar';
 import { PressableScale } from '../../components/brand/PressableScale';
 import { SectionLabel } from '../../components/ui/Decor';
+import { ElementTile } from '../../components/brand/ElementTile';
 import { MotoTrack, Sheen } from '../../components/ui/Motion';
 import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import type { AuthUser } from '../../services/auth';
@@ -299,7 +300,9 @@ export const PassengerHome: React.FC<Props> = ({
                 </Text>
                 <Text style={styles.suggestionTime}>{route.estimated_minutes} min</Text>
               </View>
-              <Text style={styles.suggestionFare}>{formatUsd(route.fare_usd)}</Text>
+              <View style={styles.fareChip}>
+                <Text style={styles.suggestionFare}>{formatUsd(route.fare_usd)}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -401,14 +404,25 @@ export const PassengerHome: React.FC<Props> = ({
 
       <Animated.View entering={enter(4)}>
         <PressableScale variant="glass" style={styles.energy} onPress={onOpenWallet} accessibilityLabel="Abrir billetera">
-          <View style={styles.flex}>
-            <Text style={styles.energyLabel}>Iones</Text>
-            <Text style={[styles.energyValue, { color: theme.colors.diamond }]}>{formatLi(diamonds)}</Text>
+          {/* Los saldos como casillas de la tabla periódica: Li (3) y Fe (26). */}
+          <View style={[styles.flex, styles.energyCell]}>
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <ElementTile z={3} symbol="Li" size={40} accent={theme.colors.diamond} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.energyLabel}>Iones</Text>
+              <Text style={[styles.energyValue, { color: theme.colors.diamond }]} numberOfLines={1} adjustsFontSizeToFit>{formatLi(diamonds)}</Text>
+            </View>
           </View>
           <View style={styles.divider} />
-          <View style={[styles.flex, styles.energyRight]}>
-            <Text style={styles.energyLabel}>Hierro</Text>
-            <Text style={[styles.energyValue, { color: theme.colors.gold }]}>Fe {points}</Text>
+          <View style={[styles.flex, styles.energyCell, styles.energyRight]}>
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <ElementTile z={26} symbol="Fe" size={40} accent={theme.colors.gold} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.energyLabel}>Hierro</Text>
+              <Text style={[styles.energyValue, { color: theme.colors.gold }]} numberOfLines={1} adjustsFontSizeToFit>{points}</Text>
+            </View>
           </View>
           <Icon name="chevron-right-outline" size={22} color={theme.colors.textMuted} />
         </PressableScale>
@@ -705,13 +719,19 @@ const styles = themed(() => ({
   suggestions: {
     marginTop: 14,
     marginBottom: 18,
-    gap: 4,
+    gap: 8,
   },
   suggestion: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 44,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.glassBorder,
+    backgroundColor: theme.colors.glassBg,
   },
   dot: {
     width: 9,
@@ -759,7 +779,7 @@ const styles = themed(() => ({
   suggestionFare: {
     fontFamily: theme.fonts.semibold,
     fontSize: 14,
-    color: theme.colors.textSecondary,
+    color: theme.colors.primary,
   },
   primaryButton: {
     backgroundImage: theme.fx.gloss,
@@ -948,6 +968,19 @@ const styles = themed(() => ({
     borderWidth: 1,
     borderColor: theme.colors.glassBorder,
   },
+  energyCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  fareChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.primarySoft,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryLine,
+  },
   energyRight: {
     paddingLeft: 2,
   },
@@ -965,7 +998,7 @@ const styles = themed(() => ({
   },
   energyValue: {
     fontFamily: theme.fonts.bold,
-    fontSize: 19,
+    fontSize: 18,
     marginTop: 2,
   },
   sectionTitle: {

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Text, View, TouchableOpacity, Linking, TextInput, ActivityIndicator, Alert, Share, StyleProp, ViewStyle } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { theme, themed } from '../constants/theme';
-import { Icon } from './ui/Icon';
+import { Icon, IconName } from './ui/Icon';
+import { Avatar } from './ui/Avatar';
 import { Breathe, Celebrate } from './ui/Motion';
 import { PressableScale } from './brand/PressableScale';
 import { Ride, RideStatus, UserRole } from '../types';
@@ -13,6 +14,9 @@ import { placeName } from '../utils/text';
 
 /** Estados en los que tiene sentido pagar o anotar el Pago Móvil. */
 // El Pago Móvil se confirma con el viaje ya aceptado: al pedirlo aún no hay nada que pagar ni anotar.
+/** Nombre corto de cada paso de la barra de progreso. */
+const STEP_LABELS = ['Pedido', 'Aceptado', 'En camino', 'A bordo', 'Llegada'];
+
 const PAYABLE: RideStatus[] = ['aceptado', 'en_camino', 'en_curso', 'completado'];
 
 interface ActiveRideCardProps {
@@ -81,7 +85,7 @@ const PagoMovilConfirm: React.FC<{ ride: Ride; onReferenceSaved?: (reference: st
 
   return (
     <View style={styles.payBox}>
-      <Text style={styles.payTitle}>💸 ¿Ya transferiste?</Text>
+      <Text style={styles.payTitle}>¿Ya transferiste?</Text>
       {editing ? (
         <>
           <Text style={styles.infoHint}>
@@ -165,7 +169,8 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
     switch (ride.status) {
       case 'solicitado':
         return {
-          title: isDriver ? '🔔 ¡Nueva solicitud de viaje!' : '⏳ Avisando al conductor…',
+          title: isDriver ? '¡Nueva solicitud de viaje!' : 'Avisando al conductor…',
+          icon: (isDriver ? 'bell-outline' : 'clock-outline') as IconName,
           desc: isDriver 
             ? 'Un pasajero te ha seleccionado directamente para esta carrera.' 
             : `Esperando que ${ride.driver_name || 'el conductor'} acepte tu viaje.`,
@@ -174,7 +179,8 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       case 'aceptado':
         return {
-          title: '✅ ¡Viaje aceptado!',
+          title: '¡Viaje aceptado!',
+          icon: ('checkmark-circle-2') as IconName,
           desc: isDriver 
             ? 'Has aceptado la carrera. Procede a buscar al pasajero.' 
             : `${ride.driver_name || 'Tu conductor'} ha aceptado tu viaje y viene por ti.`,
@@ -183,7 +189,8 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       case 'en_camino':
         return {
-          title: isDriver ? '🏍️ Vas en camino' : '🏍️ Conductor en camino',
+          title: isDriver ? 'Vas en camino' : 'Conductor en camino',
+          icon: ('motorbike') as IconName,
           desc: isDriver
             ? 'Ve al punto de encuentro. Cuando el pasajero suba, inicia la carrera.'
             : 'Tu conductor está llegando al punto de encuentro.',
@@ -192,14 +199,16 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         };
       case 'en_curso':
         return {
-          title: '🛣️ Carrera en curso',
+          title: 'Carrera en curso',
+          icon: ('navigation-2-outline') as IconName,
           desc: 'Viajando de forma segura hacia el destino.',
           badgeColor: theme.colors.secondary,
           step: 4
         };
       case 'completado':
         return {
-          title: '🎉 ¡Llegaron al destino!',
+          title: '¡Llegaron al destino!',
+          icon: ('flag-outline') as IconName,
           desc: isDriver 
             ? '¡Carrera completada con éxito! Has sumado experiencia.' 
             : '¡Viaje finalizado! Deja una reseña útil para ganar Fe.',
@@ -209,6 +218,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
       default:
         return {
           title: 'Viaje cancelado',
+          icon: ('close-circle-outline') as IconName,
           desc: 'Este servicio fue cancelado.',
           badgeColor: theme.colors.error,
           step: 0
@@ -267,9 +277,10 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
     <View style={styles.container}>
       {/* Banner de Estado: se funde en cada cambio */}
       <Animated.View style={[styles.headerBanner, { backgroundColor: details.badgeColor, transitionProperty: 'backgroundColor', transitionDuration: 250 }]}>
-        <Animated.Text key={ride.status} entering={FadeIn.duration(220)} style={styles.bannerTitle}>
-          {details.title}
-        </Animated.Text>
+        <Animated.View key={ride.status} entering={FadeIn.duration(220)} style={styles.bannerRow}>
+          <Icon name={details.icon} size={17} color={theme.colors.onAccent} />
+          <Text style={styles.bannerTitle}>{details.title}</Text>
+        </Animated.View>
       </Animated.View>
 
       <View style={styles.body}>
@@ -290,6 +301,26 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
             </Breathe>
           ))}
         </View>
+        {details.step > 0 ? (
+          <View style={styles.stepLabels}>
+            {STEP_LABELS.map((label, index) => {
+              const step = index + 1;
+              return (
+                <Text
+                  key={label}
+                  numberOfLines={1}
+                  style={[
+                    styles.stepLabel,
+                    step < details.step && styles.stepLabelDone,
+                    step === details.step && { color: details.badgeColor, fontFamily: theme.fonts.bold },
+                  ]}
+                >
+                  {label}
+                </Text>
+              );
+            })}
+          </View>
+        ) : null}
 
         {/* Detalles del Viaje */}
         <View style={styles.infoCard}>
@@ -323,6 +354,11 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>{isDriver ? 'Pasajero:' : 'Conductor:'}</Text>
             <View style={styles.driverMetaRight}>
+              <Avatar
+                name={(isDriver ? ride.passenger_name : ride.driver_name) || 'LITHIO'}
+                size={26}
+                ringColor={isDriver ? theme.colors.primary : theme.colors.secondary}
+              />
               <Text style={styles.driverVal}>{isDriver ? ride.passenger_name : ride.driver_name}</Text>
               {!isDriver && ride.driver_is_verified === true ? (
                 <View style={styles.verifiedBadge} accessibilityLabel="Conductor verificado">
@@ -354,7 +390,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
 
         {!isDriver && ride.payment_method === 'pago_movil' && ride.driver_mobile_payment_number && !hidePayment && (
           <View style={styles.infoCard}>
-            <Text style={styles.infoLabel}>📲 Datos de Pago Móvil del conductor</Text>
+            <Text style={styles.infoLabel}>Datos de Pago Móvil del conductor</Text>
             {ride.driver_mobile_payment_bank && (
               <Text style={styles.infoVal} selectable>Banco: {ride.driver_mobile_payment_bank}</Text>
             )}
@@ -518,7 +554,7 @@ const styles = themed(() => ({
   },
   bannerTitle: {
     fontFamily: theme.fonts.bold,
-    fontSize: 14,
+    fontSize: 15,
     color: theme.colors.onAccent,
   },
   body: {
@@ -534,7 +570,7 @@ const styles = themed(() => ({
   progressRow: {
     flexDirection: 'row',
     gap: 6,
-    marginBottom: 14,
+    marginBottom: 6,
   },
   stepCell: {
     flex: 1,
@@ -543,6 +579,26 @@ const styles = themed(() => ({
     height: 4,
     backgroundColor: theme.colors.cardElevated,
     borderRadius: 2,
+  },
+  bannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepLabels: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 14,
+  },
+  stepLabel: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: theme.fonts.medium,
+    fontSize: 10,
+    color: theme.colors.textMuted,
+  },
+  stepLabelDone: {
+    color: theme.colors.textSecondary,
   },
   infoCard: {
     backgroundColor: theme.colors.cardElevated,
