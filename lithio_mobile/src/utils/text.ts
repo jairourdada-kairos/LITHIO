@@ -29,3 +29,10 @@ export const personName = (value?: string | null): string =>
 /** plural(1, 'donante') → "1 donante"; plural(3, 'donante') → "3 donantes". */
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`): string =>
   `${count} ${count === 1 ? singular : pluralForm}`;
+
+/** Hora aproximada de llegada si sale ahora: arrivalTime(6) → "10:42 p. m.". */
+export const arrivalTime = (minutes: number, now = new Date()): string => {
+  const at = new Date(now.getTime() + minutes * 60_000);
+  const hour = at.getHours() % 12 || 12;
+  return `${hour}:${String(at.getMinutes()).padStart(2, '0')} ${at.getHours() < 12 ? 'a. m.' : 'p. m.'}`;
+};

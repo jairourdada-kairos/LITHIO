@@ -21,7 +21,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { hapticError, hapticSelect, hapticSuccess } from '../services/haptics';
 import { apiService, TopupMethod } from '../services/api';
 import { formatBs, formatLi, formatShortDate, formatUsd, useBcvRate } from '../services/rates';
-import { placeName } from '../utils/text';
+import { arrivalTime, placeName } from '../utils/text';
 import { MIN_DIAMOND_PAYMENT } from './RequestRideModal';
 import type { Driver, PaymentMethod, PresetRoute, Ride } from '../types';
 
@@ -252,7 +252,7 @@ export const UrgentRideSheet: React.FC<Props> = ({
                   <Animated.View key={`${choice}-${payment}`} entering={FadeIn.duration(160)} style={styles.fareBox}>
                     <Text style={styles.fare}>{payment === 'pase' ? 'Pase' : payment === 'diamantes' ? formatLi(route.fare) : formatUsd(route.fare)}</Text>
                     {payment !== 'pase' && bcv ? <Text style={styles.fareBs}>{formatBs(route.fare, bcv)}</Text> : null}
-                    <Text style={styles.fareTime}>{route.minutes} min</Text>
+                    <Text style={styles.fareTime}>{route.minutes} min · llegas {arrivalTime(route.minutes)}</Text>
                   </Animated.View>
                 </View>
               </View>

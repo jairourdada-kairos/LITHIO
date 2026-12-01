@@ -18,7 +18,7 @@ import { PulseRing } from '../../components/brand/PulseRing';
 import { LithiumAtom } from '../../components/brand/LithiumAtom';
 import Animated, { Easing, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { theme, themed } from '../../constants/theme';
-import { TopBar, greeting } from '../../components/home/TopBar';
+import { TopBar, greeting, greetingIcon } from '../../components/home/TopBar';
 import { PressableScale } from '../../components/brand/PressableScale';
 import { SectionLabel } from '../../components/ui/Decor';
 import { ElementTile } from '../../components/brand/ElementTile';
@@ -28,7 +28,7 @@ import type { AuthUser } from '../../services/auth';
 import type { AccountSummary } from '../../services/api';
 import type { Driver, PresetRoute, Ride } from '../../types';
 import { formatLi, formatUsd } from '../../services/rates';
-import { placeName } from '../../utils/text';
+import { arrivalTime, placeName } from '../../utils/text';
 
 interface Props {
   user: AuthUser;
@@ -122,7 +122,10 @@ export const PassengerHome: React.FC<Props> = ({
       <TopBar name={user.name} avatarUrl={user.avatar_url} accent={theme.colors.primary} onPressAvatar={onOpenProfile} />
 
       <Animated.View entering={enter(0)}>
-        <Text style={styles.hello}>{greetLabel}</Text>
+        <View style={styles.helloRow}>
+          <Icon name={greetingIcon()} size={15} color={theme.colors.gold} />
+          <Text style={styles.hello}>{greetLabel}</Text>
+        </View>
         <Text style={styles.name}>
           ¿A dónde vamos hoy, <Text style={styles.nameHighlight}>{firstName}</Text>?
         </Text>
@@ -298,7 +301,7 @@ export const PassengerHome: React.FC<Props> = ({
                 <Text style={styles.suggestionText} numberOfLines={2}>
                   {placeName(route.origin)} → {placeName(route.destination)}
                 </Text>
-                <Text style={styles.suggestionTime}>{route.estimated_minutes} min</Text>
+                <Text style={styles.suggestionTime}>{route.estimated_minutes} min · llegas {arrivalTime(route.estimated_minutes)}</Text>
               </View>
               <View style={styles.fareChip}>
                 <Text style={styles.suggestionFare}>{formatUsd(route.fare_usd)}</Text>
@@ -580,6 +583,11 @@ const styles = themed(() => ({
     fontSize: 13,
     color: theme.colors.textSecondary,
     marginTop: 2,
+  },
+  helloRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   hello: {
     fontFamily: theme.fonts.regular,

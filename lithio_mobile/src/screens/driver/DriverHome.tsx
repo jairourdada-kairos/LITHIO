@@ -6,11 +6,11 @@
  * ganancias en iones con acceso al taller aliado.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native';
 import { Icon } from '../../components/ui/Icon';
 import { theme, themed } from '../../constants/theme';
-import { TopBar, greeting } from '../../components/home/TopBar';
+import { TopBar, greeting, greetingIcon } from '../../components/home/TopBar';
 import { PressableScale } from '../../components/brand/PressableScale';
 import { PulseRing } from '../../components/brand/PulseRing';
 import { Reveal, Sheen } from '../../components/ui/Motion';
@@ -47,6 +47,23 @@ interface Props {
   onOpenProfile: () => void;
 }
 
+/** Minutos desde que se conectó; se reinicia al desconectarse. */
+function useOnlineMinutes(online: boolean): number {
+  const [since, setSince] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setSince(online ? Date.now() : null);
+    if (!online) return;
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [online]);
+  return since === null ? 0 : Math.floor((now - since) / 60_000);
+}
+
+/** 45 → "45 min"; 75 → "1 h 15 min". */
+const formatDuration = (minutes: number) =>
+  minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+
 export const DriverHome: React.FC<Props> = ({
   user,
   summary,
@@ -68,6 +85,7 @@ export const DriverHome: React.FC<Props> = ({
   onOpenProfile,
 }) => {
   const online = isAvailable && !activeRide;
+  const onlineFor = useOnlineMinutes(online);
   const statusColor = activeRide ? theme.colors.warning : online ? theme.colors.success : theme.colors.textMuted;
 
   return (
@@ -79,7 +97,10 @@ export const DriverHome: React.FC<Props> = ({
       <TopBar name={user.name} avatarUrl={user.avatar_url} accent={theme.colors.secondary} onPressAvatar={onOpenProfile} />
 
       <View>
-        <Text style={styles.hello}>{greeting()}</Text>
+        <View style={styles.helloRow}>
+          <Icon name={greetingIcon()} size={15} color={theme.colors.gold} />
+          <Text style={styles.hello}>{greeting()}</Text>
+        </View>
         <Text style={styles.name}>{user.name.split(' ')[0]}</Text>
       </View>
 
@@ -128,7 +149,7 @@ export const DriverHome: React.FC<Props> = ({
             )}
           </PressableScale>
           </View>
-          <Text style={[styles.statusTitle, { color: statusColor }]}>{online ? 'Conectado' : 'Desconectado'}</Text>
+          <Text style={[styles.statusTitle, { color: statusColor }]}>{online ? (onlineFor > 0 ? `Conectado · ${formatDuration(onlineFor)}` : 'Conectado') : 'Desconectado'}</Text>
           <Text style={styles.statusBody}>
             {online
               ? 'Los pasajeros pueden elegirte. Las solicitudes aparecerán aquí.'
@@ -226,6 +247,11 @@ const styles = themed(() => ({
   pressed: {
     opacity: 0.8,
     transform: [{ scale: 0.97 }],
+  },
+  helloRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   hello: {
     fontFamily: theme.fonts.regular,

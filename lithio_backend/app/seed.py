@@ -272,12 +272,26 @@ WORKSHOP_CATALOG = [
     {"title": "Mantenimiento general", "description": "Revisión de frenos, luces y cauchos.", "cost_cents": 1500, "icon": "wrench"},
 ]
 
+# Servicios añadidos después del primer catálogo: se agregan una vez si aún no existen.
+WORKSHOP_EXTRAS = [
+    {"title": "Pastillas de freno", "description": "Pastillas nuevas y ajuste de un freno.", "cost_cents": 1200, "icon": "brake"},
+    {"title": "Revisión eléctrica", "description": "Luces, cruces, corneta y batería.", "cost_cents": 600, "icon": "lightbulb"},
+    {"title": "Cauchos: calibración y parche", "description": "Presión correcta y reparación de un pinchazo.", "cost_cents": 250, "icon": "tire"},
+    {"title": "Cambio de bujía", "description": "Arranque fácil y menos consumo de gasolina.", "cost_cents": 500, "icon": "spark-plug"},
+]
+
 
 def seed_workshop(db):
     if db.query(WorkshopReward).count() == 0:
         for item in WORKSHOP_CATALOG:
             db.add(WorkshopReward(**item))
-        db.commit()
+    # Los servicios nuevos llegan también a las bases que ya tenían catálogo.
+    # Para quitar uno, desactívalo en el panel (si se borra, vuelve al reiniciar).
+    existing = {title for (title,) in db.query(WorkshopReward.title).all()}
+    for item in WORKSHOP_EXTRAS:
+        if item["title"] not in existing:
+            db.add(WorkshopReward(**item))
+    db.commit()
 
 
 def migrate_plaintext_columns(db):

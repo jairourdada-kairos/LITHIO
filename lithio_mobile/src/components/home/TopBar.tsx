@@ -15,6 +15,12 @@ interface Props {
   onPressAvatar: () => void;
 }
 
+/** Ícono del saludo: sol de día, luna de noche. */
+export function greetingIcon(date = new Date()): 'sun-outline' | 'moon-outline' {
+  const hour = date.getHours();
+  return hour >= 6 && hour < 19 ? 'sun-outline' : 'moon-outline';
+}
+
 export function greeting(date = new Date()): string {
   const hour = date.getHours();
   if (hour < 12) return 'Buenos días,';

@@ -306,6 +306,8 @@ export interface QuizResult {
 
 export interface QuizToday {
   date: string;
+  /** Tema de la pregunta («Seguridad vial», «Venezuela»…). */
+  topic?: string;
   question: string;
   options: string[];
   reward: number;

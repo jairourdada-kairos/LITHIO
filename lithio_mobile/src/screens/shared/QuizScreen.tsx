@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { apiService, QuizToday } from '../../services/api';
+import { hapticError, hapticSuccess } from '../../services/haptics';
 
 interface Props {
   accent: string;
@@ -41,6 +42,8 @@ export const QuizScreen: React.FC<Props> = ({ accent, onBack, onAnswered }) => {
     try {
       const result = await apiService.answerQuiz(option);
       setQuiz({ ...quiz, answered: true, chosen: option, correct: result.correct, correct_index: result.correct_index, fact: result.fact });
+      if (result.correct) hapticSuccess();
+      else hapticError();
       onAnswered(result.points);
     } catch (e) {
       Alert.alert('No se pudo enviar', e instanceof Error ? e.message : 'Intenta de nuevo.');
@@ -61,6 +64,12 @@ export const QuizScreen: React.FC<Props> = ({ accent, onBack, onAnswered }) => {
             <Text style={styles.muted}>Acierta y gana <Text style={styles.gold}>+{quiz.reward} Fe</Text>. Una pregunta por día.</Text>
           </View>
 
+          {quiz.topic ? (
+            <View style={[styles.topicChip, { borderColor: `${accent}59`, backgroundColor: `${accent}1A` }]}>
+              <Icon name="bookmark-outline" size={14} color={accent} />
+              <Text style={[styles.topicText, { color: accent }]}>{quiz.topic}</Text>
+            </View>
+          ) : null}
           <Text style={styles.question}>{quiz.question}</Text>
 
           <View style={styles.options}>
@@ -132,6 +141,22 @@ const styles = themed(() => ({
   gold: {
     fontFamily: theme.fonts.bold,
     color: theme.colors.gold,
+  },
+  topicChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: -8,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+  },
+  topicText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 12,
+    letterSpacing: 0.4,
   },
   question: {
     fontFamily: theme.fonts.bold,

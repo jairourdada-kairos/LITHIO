@@ -10,7 +10,7 @@ from ..auth import get_current_user
 from ..database import get_db
 from ..links_service import QUIZ_BONUS_LEVEL, award_fe, user_z
 from ..models import QuizAnswer, User
-from ..quiz_questions import BANCOS
+from ..quiz_questions import TEMAS
 from ..timeutil import venezuela_today
 
 router = APIRouter(prefix="/api/quiz", tags=["reacción del día"])
@@ -72,7 +72,10 @@ def _interleave(*banks: list) -> list:
     return mixed
 
 
-QUESTIONS = _interleave(GENERAL, *BANCOS)
+_TOPICS = [("Ciencia", GENERAL), *TEMAS]
+QUESTIONS = _interleave(*[bank for _, bank in _TOPICS])
+# Tema de cada pregunta, para mostrarlo en la app.
+TOPIC_OF = {question[0]: name for name, bank in _TOPICS for question in bank}
 
 
 class AnswerIn(BaseModel):
@@ -97,7 +100,8 @@ def today(user: User = Depends(get_current_user), db: Session = Depends(get_db))
     day = venezuela_today()
     question, options, correct, fact = question_for(day)
     answer = db.query(QuizAnswer).filter(QuizAnswer.user_id == user.id, QuizAnswer.quiz_date == day).first()
-    payload = {"date": day.isoformat(), "question": question, "options": options, "reward": reward_for(user), "answered": answer is not None}
+    payload = {"date": day.isoformat(), "question": question, "options": options, "reward": reward_for(user), "answered": answer is not None,
+               "topic": TOPIC_OF.get(question, "Ciencia")}
     if answer:
         payload.update({"chosen": answer.option_index, "correct": answer.correct, "correct_index": correct, "fact": fact})
     return payload

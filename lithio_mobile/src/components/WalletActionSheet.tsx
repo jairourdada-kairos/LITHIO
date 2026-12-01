@@ -10,7 +10,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, KeyboardAvoidingView, Platform, Alert, Image, Linking } from 'react-native';
-import { Icon } from './ui/Icon';
+import { Icon, IconName } from './ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../constants/theme';
 import { FormField } from './FormField';
@@ -62,6 +62,18 @@ const COPY: Record<WalletAction, { title: string; message: string; confirm: stri
     message: 'Paga servicios del taller aliado con tus iones. El administrador te confirma la cita.',
     confirm: '',
   },
+};
+
+/** Ícono de cada servicio del taller (el servidor guarda un nombre corto). */
+const WORKSHOP_ICONS: Record<string, IconName> = {
+  oil: 'droplet-outline',
+  water: 'droplet-outline',
+  'link-variant': 'link-2-outline',
+  wrench: 'settings-2-outline',
+  brake: 'stop-circle-outline',
+  lightbulb: 'bulb-outline',
+  tire: 'radio-button-off-outline',
+  'spark-plug': 'flash-outline',
 };
 
 type DonationMethod = 'diamantes' | 'pago_movil';
@@ -323,10 +335,13 @@ export const WalletActionSheet: React.FC<Props> = ({
                       accessibilityRole="button"
                       accessibilityState={{ busy, disabled: !affordable || busy }}
                     >
-                      <Icon name="settings-2-outline" size={22} color={theme.colors.secondary} />
+                      <View style={styles.workshopIcon}>
+                        <Icon name={WORKSHOP_ICONS[item.icon] ?? 'settings-2-outline'} size={22} color={theme.colors.secondary} />
+                      </View>
                       <View style={styles.flex}>
                         <Text style={styles.optionTitle}>{item.title}</Text>
                         {item.description ? <Text style={styles.message}>{item.description}</Text> : null}
+                        {!affordable ? <Text style={styles.missing}>Te faltan {formatLi(item.cost - balance)}</Text> : null}
                       </View>
                       <Text style={styles.cost}>{formatLi(item.cost)}</Text>
                     </Pressable>
@@ -613,6 +628,20 @@ const styles = themed(() => ({
     fontFamily: theme.fonts.semibold,
     fontSize: 15,
     color: theme.colors.textPrimary,
+  },
+  workshopIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.secondarySoft,
+  },
+  missing: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 12,
+    color: theme.colors.gold,
+    marginTop: 2,
   },
   cost: {
     fontFamily: theme.fonts.monoBold,
