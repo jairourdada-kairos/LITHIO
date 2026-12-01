@@ -713,3 +713,39 @@ def test_payment_reference_is_added_after_transferring(client, push_outbox):
 
     set_ride_status(client, ride["id"], "rechazado")
     assert client.put(url, json={"reference": "849201"}, headers=auth_headers(4)).status_code == 400
+
+
+def test_web_and_phone_keep_separate_sessions(client):
+    """Abrir la web (/app) no cierra el teléfono, ni el teléfono cierra la web.
+
+    Antes compartían una sola ranura: el último en entrar sacaba al otro, así que
+    al cambiar de modo o recargar la web aparecía «Vuelve a iniciar sesión».
+    """
+    phone = client.post("/api/sessions", headers=auth_headers(4)).json()["session_id"]
+    web = client.post("/api/sessions?platform=web", headers=auth_headers(4)).json()["session_id"]
+    assert web.startswith("w.") and web != phone
+    assert client.get("/api/users/me", headers=with_session(4, phone)).status_code == 200
+    assert client.get("/api/users/me", headers=with_session(4, web)).status_code == 200
+
+    # El teléfono vuelve a entrar: la web sigue abierta.
+    phone2 = client.post("/api/sessions", headers=auth_headers(4)).json()["session_id"]
+    assert client.get("/api/users/me", headers=with_session(4, web)).status_code == 200
+    assert client.get("/api/users/me", headers=with_session(4, phone)).status_code == 401
+
+    # Un segundo navegador sí reemplaza al primero, sin tocar el teléfono.
+    web2 = client.post("/api/sessions?platform=web", headers=auth_headers(4)).json()["session_id"]
+    old_web = client.get("/api/users/me", headers=with_session(4, web))
+    assert old_web.status_code == 401 and old_web.headers["X-Session-Replaced"] == "1"
+    assert client.get("/api/users/me", headers=with_session(4, web2)).status_code == 200
+    assert client.get("/api/users/me", headers=with_session(4, phone2)).status_code == 200
+
+
+def test_web_login_does_not_kick_the_phone_socket(client):
+    phone = client.post("/api/sessions", headers=auth_headers(1)).json()["session_id"]
+    with client.websocket_connect("/ws") as device:
+        device.send_json({"type": "AUTH", "token": "test-user-1", "session_id": phone})
+        assert device.receive_json()["type"] == "AUTHENTICATED"
+        device.receive_json()  # ACTIVE_RIDE_SYNC
+        client.post("/api/sessions?platform=web", headers=auth_headers(1))
+        device.send_json({"type": "PING"})
+        assert device.receive_json()["type"] == "PONG"

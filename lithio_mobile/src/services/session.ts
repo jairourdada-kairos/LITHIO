@@ -9,6 +9,7 @@
 
 import { EmailVerificationPending } from './emailGate';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { onAuthStateChanged, signOut as firebaseSignOut, User as FirebaseUser } from '@firebase/auth';
 import { getFirebaseAuth, authenticatedFetch } from './firebase';
 import { wsService } from './websocket';
@@ -58,7 +59,9 @@ export async function saveSessionRole(role: SessionRole, user?: AuthUser): Promi
 
 /** Toma la cuenta para este dispositivo: cualquier otro queda desconectado. */
 export async function claimDeviceSession(): Promise<void> {
-  const response = await authenticatedFetch(`${API_BASE}/api/sessions`, { method: 'POST' });
+  // La web tiene su propia ranura de sesión: abrirla o recargarla no cierra el teléfono.
+  const platform = Platform.OS === 'web' ? '?platform=web' : '';
+  const response = await authenticatedFetch(`${API_BASE}/api/sessions${platform}`, { method: 'POST' });
   if (response.status === 428) throw new EmailVerificationPending();
   if (!response.ok) throw new Error('No se pudo iniciar la sesión en este dispositivo. Intenta de nuevo.');
   const body = await response.json();

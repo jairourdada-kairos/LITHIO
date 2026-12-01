@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import auth as auth_module
-from ..auth import get_current_user, get_current_user_any_session
+from ..auth import WEB_SESSION_PREFIX, get_current_user, get_current_user_any_session, is_web_session
 from ..config import EVIDENCE_DIR, MEDIA_DIR, VENEZUELA_TZ
 from ..database import get_db
 from ..drivers import OPEN_RIDE_STATUSES
@@ -132,19 +132,33 @@ def levels(user: User = Depends(get_current_user)):
 
 
 @router.post("/sessions", status_code=201, dependencies=[Depends(rate_limit("sesiones", 10, 300))])
-async def start_session(user: User = Depends(get_current_user_any_session), db: Session = Depends(get_db)):
-    """Inicia sesión en este dispositivo y cierra la de cualquier otro.
+async def start_session(
+    platform: str | None = None,
+    user: User = Depends(get_current_user_any_session),
+    db: Session = Depends(get_db),
+):
+    """Inicia sesión en este dispositivo y cierra la de cualquier otro del mismo tipo.
 
-    Política de sesión única: el último dispositivo que entra se queda con la
-    cuenta. Los demás reciben SESSION_REPLACED por WebSocket y, en adelante,
-    sus peticiones con el identificador viejo responden 401.
+    Política de sesión única por ranura: el último teléfono que entra se queda
+    con la app y el último navegador, con la web (``?platform=web``). Los
+    reemplazados reciben SESSION_REPLACED por WebSocket y, en adelante, sus
+    peticiones con el identificador viejo responden 401. Así, abrir la web
+    (o recargarla) no cierra la sesión del teléfono ni al revés.
     """
-    user.active_session_id = secrets.token_urlsafe(24)
-    # El teléfono anterior deja de recibir notificaciones; el nuevo registra su token.
-    user.push_token = None
+    if platform == "web":
+        session_id = WEB_SESSION_PREFIX + secrets.token_urlsafe(24)
+        user.active_web_session_id = session_id
+    else:
+        session_id = secrets.token_urlsafe(24)
+        user.active_session_id = session_id
+        # El teléfono anterior deja de recibir notificaciones; el nuevo registra su token.
+        user.push_token = None
     db.commit()
-    await manager.close_other_sessions(user.id, user.active_session_id)
-    return {"session_id": user.active_session_id}
+    web = is_web_session(session_id)
+    await manager.close_other_sessions(
+        user.id, session_id, is_stale=lambda other: bool(other) and is_web_session(other) == web
+    )
+    return {"session_id": session_id}
 
 
 # ---------------- Datos personales (una edición cada 7 días) ----------------
@@ -299,6 +313,7 @@ def erase_account(db: Session, user: User) -> None:
     user.firebase_uid = None
     user.push_token = None
     user.active_session_id = None
+    user.active_web_session_id = None
     db.commit()
 
 

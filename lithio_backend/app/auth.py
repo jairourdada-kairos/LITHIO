@@ -210,13 +210,26 @@ SESSION_HEADER = "X-Session-Id"
 SESSION_REPLACED = "Tu cuenta se abrió en otro dispositivo. Vuelve a iniciar sesión para usarla aquí."
 
 
+WEB_SESSION_PREFIX = "w."
+
+
+def is_web_session(session_id: str | None) -> bool:
+    return bool(session_id) and session_id.startswith(WEB_SESSION_PREFIX)
+
+
 def session_is_current(user: User, session_id: str | None) -> bool:
     """Política de sesión única: gana el último dispositivo que inició sesión.
 
-    Un cliente sin identificador de sesión (p. ej. el panel web de
-    administración) no compite por la sesión de la app y se acepta.
+    La app (teléfono) y la versión web tienen una ranura cada una, como un
+    teléfono y su versión de escritorio: entrar desde la web no cierra el
+    teléfono, pero un segundo navegador sí cierra el primero (y lo mismo
+    entre teléfonos). Un cliente sin identificador de sesión (p. ej. el panel
+    web de administración) no compite por ninguna ranura y se acepta.
     """
-    return not session_id or not user.active_session_id or session_id == user.active_session_id
+    if not session_id:
+        return True
+    active = user.active_web_session_id if is_web_session(session_id) else user.active_session_id
+    return not active or session_id == active
 
 
 def get_current_user_any_session(

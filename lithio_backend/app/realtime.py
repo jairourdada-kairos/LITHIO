@@ -47,11 +47,15 @@ class ConnectionManager:
         for connection in list(self.active_connections.get(user_id, ())):
             await self._send(user_id, connection, payload)
 
-    async def close_other_sessions(self, user_id: int, session_id: str):
-        """Avisa y desconecta los dispositivos de esta cuenta con otra sesión."""
+    async def close_other_sessions(self, user_id: int, session_id: str, is_stale=None):
+        """Avisa y desconecta los dispositivos de esta cuenta con otra sesión.
+
+        ``is_stale(sesión)`` decide cuáles caen; por defecto, todas las demás.
+        """
         payload = json.dumps({"type": "SESSION_REPLACED"})
         for connection in list(self.active_connections.get(user_id, ())):
-            if self.sessions.get(connection) == session_id:
+            other = self.sessions.get(connection)
+            if other == session_id or (is_stale is not None and not is_stale(other)):
                 continue
             await self._send(user_id, connection, payload)
             try:

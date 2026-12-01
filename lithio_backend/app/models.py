@@ -31,6 +31,8 @@ class User(Base):
     points = Column(Integer, default=100)  # Bono de bienvenida de 100 puntos
     # Sesión única: solo el dispositivo con este identificador puede usar la cuenta.
     active_session_id = Column(String(64), nullable=True)
+    # La versión web (/app) tiene su propia ranura: abrirla no cierra el teléfono.
+    active_web_session_id = Column(String(64), nullable=True)
     # Última edición de datos personales (límite de una cada 7 días; la foto no cuenta).
     profile_updated_at = Column(DateTime, nullable=True)
     # Token de notificaciones push del dispositivo con la sesión activa.
