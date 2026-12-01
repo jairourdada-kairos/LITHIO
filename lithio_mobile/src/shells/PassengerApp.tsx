@@ -7,7 +7,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Alert, BackHandler, Text } from 'react-native';
+import { View, Alert, BackHandler, Text, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme, themed } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -413,7 +413,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
     const message =
       ride.status === 'solicitado'
         ? '¿Seguro que quieres cancelar esta solicitud?'
-        : `¿Seguro que quieres cancelar el viaje? ${ride.driver_name || 'El conductor'} recibirá un aviso${ride.payment_method === 'diamantes' ? ' y te devolvemos los diamantes' : ride.payment_method === 'pase' ? ' y te devolvemos el pase' : ''}.`;
+        : `¿Seguro que quieres cancelar el viaje? ${ride.driver_name || 'El conductor'} recibirá un aviso${ride.payment_method === 'diamantes' ? ' y te devolvemos tus iones Li⁺' : ride.payment_method === 'pase' ? ' y te devolvemos el pase' : ''}.`;
     Alert.alert('Cancelar viaje', message, [
       { text: 'No', style: 'cancel' },
       {
@@ -553,7 +553,12 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       <View style={styles.overlayRoot}>
         <ScreenHeader title="Mi viaje" onBack={() => setOverlay(null)} />
         {ride ? (
-          <View style={styles.rideBody}>
+          <ScrollView
+            contentContainerStyle={styles.rideBody}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
             <ActiveRideCard
               ride={ride}
               role="pasajero"
@@ -562,7 +567,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
               onCancel={cancelRide}
               onReferenceSaved={(reference) => rides.setActiveRide({ ...ride, payment_reference: reference })}
             />
-          </View>
+          </ScrollView>
         ) : (
           <Text style={styles.noRide}>No tienes un viaje activo.</Text>
         )}
@@ -780,6 +785,7 @@ const styles = themed(() => ({
   },
   rideBody: {
     paddingHorizontal: 16,
+    paddingBottom: 40,
   },
   noRide: {
     fontFamily: theme.fonts.regular,

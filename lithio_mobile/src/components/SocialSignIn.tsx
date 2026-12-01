@@ -25,11 +25,21 @@ interface Props {
   onNeedsProfile: (prefill: SocialPrefill) => void;
   /** Texto bajo los botones antes del formulario de correo. */
   dividerLabel?: string;
+  /** Solo estos proveedores (el registro muestra Google primero y solo). */
+  providers?: SocialProvider[];
+  /** Antepone «Continuar con» al nombre del proveedor. */
+  continueLabel?: boolean;
 }
 
 const ICON: Record<SocialProvider, 'google' | 'facebook'> = { google: 'google', facebook: 'facebook' };
 
-export const SocialSignIn: React.FC<Props> = ({ onUser, onNeedsProfile, dividerLabel = 'o continúa con tu correo' }) => {
+export const SocialSignIn: React.FC<Props> = ({
+  onUser,
+  onNeedsProfile,
+  dividerLabel = 'o continúa con tu correo',
+  providers = ['google', 'facebook'],
+  continueLabel = false,
+}) => {
   const [busy, setBusy] = useState<SocialProvider | null>(null);
 
   const handlePress = async (provider: SocialProvider) => {
@@ -55,7 +65,7 @@ export const SocialSignIn: React.FC<Props> = ({ onUser, onNeedsProfile, dividerL
   return (
     <>
       <View style={styles.row}>
-        {(['google', 'facebook'] as SocialProvider[]).map((provider) => {
+        {providers.map((provider) => {
           const pending = socialUnavailableReason(provider) !== null;
           return (
             <PressableScale variant="glass"
@@ -71,7 +81,7 @@ export const SocialSignIn: React.FC<Props> = ({ onUser, onNeedsProfile, dividerL
               ) : (
                 <Icon name={ICON[provider]} size={18} color={theme.colors.textPrimary} />
               )}
-              <Text style={styles.label}>{PROVIDER_LABEL[provider]}</Text>
+              <Text style={styles.label}>{continueLabel ? `Continuar con ${PROVIDER_LABEL[provider]}` : PROVIDER_LABEL[provider]}</Text>
               {pending ? <Text style={styles.soon}>pronto</Text> : null}
             </PressableScale>
           );

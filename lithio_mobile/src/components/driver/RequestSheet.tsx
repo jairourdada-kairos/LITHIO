@@ -16,6 +16,7 @@ import { Avatar } from '../ui/Avatar';
 import { PressableScale } from '../brand/PressableScale';
 import type { Ride } from '../../types';
 import { Breathe } from '../ui/Motion';
+import Animated from 'react-native-reanimated';
 import { hapticSuccess } from '../../services/haptics';
 import { formatLi, formatUsd } from '../../services/rates';
 import { placeName } from '../../utils/text';
@@ -25,6 +26,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
   pago_movil: 'Pago Móvil',
   diamantes: 'Iones Li⁺',
+  pase: 'Pase de combo',
 };
 
 interface Props {
@@ -62,7 +64,17 @@ export const RequestSheet: React.FC<Props> = ({ ride, busy, onAccept, onReject, 
         <View style={styles.handle} />
         {/* Tiempo restante como barra: se entiende de un vistazo. */}
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${(Math.max(seconds, 0) / RESPONSE_SECONDS) * 100}%` }]} />
+          <Animated.View
+            style={[
+              styles.progressFill,
+              {
+                width: `${(Math.max(seconds, 0) / RESPONSE_SECONDS) * 100}%`,
+                transitionProperty: 'width',
+                transitionDuration: 1000,
+                transitionTimingFunction: 'linear',
+              },
+            ]}
+          />
         </View>
 
         <View style={styles.headerRow}>
@@ -125,7 +137,7 @@ export const RequestSheet: React.FC<Props> = ({ ride, busy, onAccept, onReject, 
             <Text style={styles.rejectText}>Rechazar</Text>
           </PressableScale>
           <PressableScale variant="solid" accent={theme.colors.secondary}
-            containerStyle={styles.acceptCell}
+            containerStyle={styles.flex}
             style={styles.accept}
             disabled={busy}
             onPress={() => onAccept(ride)}
@@ -290,9 +302,6 @@ const styles = themed(() => ({
   actions: {
     flexDirection: 'row',
     gap: 12,
-  },
-  acceptCell: {
-    flex: 1.6,
   },
   reject: {
     height: 56,

@@ -10,6 +10,7 @@ import { View, Text, ScrollView, RefreshControl, Pressable, Alert, ActivityIndic
 import { Icon, IconName } from '../../components/ui/Icon';
 import { theme, themed } from '../../constants/theme';
 import { PressableScale } from '../../components/brand/PressableScale';
+import { hapticSelect } from '../../services/haptics';
 import { EmptyState, IconChip, OrbitDecor, ScreenTitle, SectionLabel } from '../../components/ui/Decor';
 import { CountUp, Reveal, Sheen, SkeletonCard } from '../../components/ui/Motion';
 import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
@@ -161,7 +162,10 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
               key={action.key}
               containerStyle={styles.flex}
               style={styles.action}
-              onPress={() => setAction(action.key)}
+              onPress={() => {
+                hapticSelect();
+                setAction(action.key);
+              }}
               accessibilityLabel={action.label}
             >
               {/* Recargar se destaca solo con borde e ícono turquesa: los tres botones siguen iguales. */}

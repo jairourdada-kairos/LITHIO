@@ -100,6 +100,7 @@ export const DriverHome: React.FC<Props> = ({
           ) : null}
         </View>
       ) : (
+        <Reveal index={1}>
         <View style={[styles.statusCard, online && { backgroundImage: theme.fx.tint(theme.colors.success), borderColor: `${theme.colors.success}40` }]}>
           <OrbitDecor color={online ? theme.colors.success : theme.colors.secondary} />
           {/* Un brillo cruza la tarjeta al ponerse en línea (la key lo repite en cada cambio) */}
@@ -155,6 +156,7 @@ export const DriverHome: React.FC<Props> = ({
           </Pressable>
           {!connected ? <Text style={styles.offline}>Reconectando con el servidor…</Text> : null}
         </View>
+        </Reveal>
       )}
 
       {requests.length > 0 ? (
@@ -187,7 +189,7 @@ export const DriverHome: React.FC<Props> = ({
         </View>
       ) : null}
 
-      <View style={styles.quickRow}>
+      <Reveal index={2} style={styles.quickRow}>
         <PressableScale variant="glass" accent={theme.colors.secondary} containerStyle={styles.flex} style={styles.quick} onPress={onOpenWallet} accessibilityLabel="Ver ganancias">
           <Icon name="credit-card-outline" size={24} color={theme.colors.diamond} />
           <Text style={styles.quickValue} numberOfLines={1}>{formatLi(summary?.diamonds ?? 0)}</Text>
@@ -203,9 +205,11 @@ export const DriverHome: React.FC<Props> = ({
           <Text style={styles.quickValue} numberOfLines={1}>{summary?.rating_avg ? summary.rating_avg.toFixed(2) : 'Nuevo'}</Text>
           <Text style={styles.quickLabel} numberOfLines={2}>{summary?.trips_completed ?? 0} viajes</Text>
         </View>
-      </View>
+      </Reveal>
 
-      <DemandHoursCard data={demandHours} />
+      <Reveal index={3}>
+        <DemandHoursCard data={demandHours} />
+      </Reveal>
     </ScrollView>
   );
 };
@@ -220,7 +224,8 @@ const styles = themed(() => ({
     flex: 1,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
   },
   hello: {
     fontFamily: theme.fonts.regular,

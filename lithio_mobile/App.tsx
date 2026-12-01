@@ -309,7 +309,16 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
     }
 
     if (authStep === 'passenger-signup') {
-      return <PassengerSignUp social={socialPrefill} onSuccess={startSession} onBack={leaveSignUp('passenger-signin')} />;
+      return (
+        // La key reinicia el formulario cuando llegan los datos de Google.
+        <PassengerSignUp
+          key={socialPrefill ? 'social' : 'correo'}
+          social={socialPrefill}
+          onSocialSignUp={setSocialPrefill}
+          onSuccess={startSession}
+          onBack={leaveSignUp('passenger-signin')}
+        />
+      );
     }
 
     return (

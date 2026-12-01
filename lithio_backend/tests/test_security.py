@@ -162,7 +162,11 @@ def test_web_app_blocks_sourcemaps_and_serves_js_bundles(tmp_path):
     test_app.mount("/app", main._FreshWebApp(directory=str(tmp_path), html=True), name="web_app")
     web_client = TestClient(test_app)
 
-    assert web_client.get("/app/_expo/static/js/web/entry-abc.js").status_code == 200
+    bundle = web_client.get("/app/_expo/static/js/web/entry-abc.js")
+    assert bundle.status_code == 200
+    # Los archivos con hash se guardan; la página se revisa siempre.
+    assert "immutable" in bundle.headers["cache-control"]
+    assert web_client.get("/app/").headers["cache-control"] == "no-cache"
     assert web_client.get("/app/_expo/static/js/web/entry-abc.js.map").status_code == 404
     assert web_client.get("/app/entry.MAP").status_code == 404
 

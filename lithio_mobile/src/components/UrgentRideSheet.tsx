@@ -17,6 +17,8 @@ import { Avatar } from './ui/Avatar';
 import { PressableScale } from './brand/PressableScale';
 import { PulseRing } from './brand/PulseRing';
 import { Sheen } from './ui/Motion';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { hapticError, hapticSelect, hapticSuccess } from '../services/haptics';
 import { apiService, TopupMethod } from '../services/api';
 import { formatBs, formatLi, formatShortDate, formatUsd, useBcvRate } from '../services/rates';
 import { placeName } from '../utils/text';
@@ -182,7 +184,9 @@ export const UrgentRideSheet: React.FC<Props> = ({
     setError(null);
     try {
       await onConfirm(route, payment);
+      hapticSuccess();
     } catch (err) {
+      hapticError();
       setError(err instanceof Error ? err.message : 'No se pudo pedir la moto.');
     } finally {
       setSubmitting(false);
@@ -244,11 +248,12 @@ export const UrgentRideSheet: React.FC<Props> = ({
                     <Text style={[styles.stopLabel, styles.stopGap]}>Hasta</Text>
                     <Text style={styles.stopName} numberOfLines={1}>{placeName(route.destination)}</Text>
                   </View>
-                  <View style={styles.fareBox}>
+                  {/* La tarifa se funde al cambiar de ruta o de pago. */}
+                  <Animated.View key={`${choice}-${payment}`} entering={FadeIn.duration(160)} style={styles.fareBox}>
                     <Text style={styles.fare}>{payment === 'pase' ? 'Pase' : payment === 'diamantes' ? formatLi(route.fare) : formatUsd(route.fare)}</Text>
                     {payment !== 'pase' && bcv ? <Text style={styles.fareBs}>{formatBs(route.fare, bcv)}</Text> : null}
                     <Text style={styles.fareTime}>{route.minutes} min</Text>
-                  </View>
+                  </Animated.View>
                 </View>
               </View>
             ) : history === null ? (
@@ -266,7 +271,11 @@ export const UrgentRideSheet: React.FC<Props> = ({
                     return (
                       <Pressable
                         key={`${option.origin}-${option.destination}`}
-                        onPress={() => !submitting && setChoice(index)}
+                        onPress={() => {
+                          if (submitting || active) return;
+                          hapticSelect();
+                          setChoice(index);
+                        }}
                         style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
@@ -290,6 +299,7 @@ export const UrgentRideSheet: React.FC<Props> = ({
                     key={option.key}
                     disabled={option.disabled || submitting}
                     onPress={() => {
+                      if (!active) hapticSelect();
                       setPaymentPicked(true);
                       setPayment(option.key);
                     }}
@@ -556,7 +566,8 @@ const styles = themed(() => ({
     color: theme.colors.diamond,
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
   },
   error: {
     fontFamily: theme.fonts.medium,

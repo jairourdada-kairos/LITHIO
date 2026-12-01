@@ -183,7 +183,11 @@ class _FreshWebApp(StaticFiles):
         if path.lower().endswith(".map"):
             return PlainTextResponse("Not Found", status_code=404)
         response = await super().get_response(path, scope)
-        if not path.startswith("_expo/static"):  # los archivos con hash en el nombre sí se pueden guardar
+        # Los archivos de _expo/static llevan un hash en el nombre: se guardan un año sin volver a preguntar.
+        # En Windows la ruta llega con "\", por eso se normaliza.
+        if path.replace("\\", "/").startswith("_expo/static/") and response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
             response.headers["Cache-Control"] = "no-cache"
         return response
 

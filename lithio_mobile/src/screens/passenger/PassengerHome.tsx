@@ -479,7 +479,8 @@ const styles = themed(() => ({
     flex: 1,
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
   },
   streak: {
     flexDirection: 'row',

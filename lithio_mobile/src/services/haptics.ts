@@ -61,3 +61,9 @@ export const hapticSuccess = () =>
   android
     ? buzz([0, 35, 70, 35])
     : quiet(haptics?.notificationAsync(haptics.NotificationFeedbackType.Success));
+
+/** Algo falló (no se pudo pedir la moto). */
+export const hapticError = () =>
+  android
+    ? buzz([0, 60, 80, 60])
+    : quiet(haptics?.notificationAsync(haptics.NotificationFeedbackType.Error));

@@ -10,7 +10,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiService } from '../services/api';
-import { hapticAlert } from '../services/haptics';
+import { hapticAlert, hapticSuccess } from '../services/haptics';
+import { placeName } from '../utils/text';
 import { wsService, WSMessage } from '../services/websocket';
 import type { SessionRole } from '../services/session';
 import type { Ride, RideStatus } from '../types';
@@ -110,7 +111,7 @@ export function useRideCenter(userId: number, role: SessionRole) {
         hapticAlert();
         setNotice({
           title: 'Nueva solicitud',
-          message: `${msg.ride.passenger_name || 'Un pasajero'} quiere ir de ${msg.ride.origin} a ${msg.ride.destination}.`,
+          message: `${msg.ride.passenger_name || 'Un pasajero'} quiere ir de ${placeName(msg.ride.origin)} a ${placeName(msg.ride.destination)}.`,
           tone: 'info',
         });
         return;
@@ -145,6 +146,8 @@ export function useRideCenter(userId: number, role: SessionRole) {
           // Nadie respondió a tiempo: el servidor canceló la solicitud y devolvió lo retenido.
           setNotice(role === 'pasajero' ? EXPIRED_NOTICE : EXPIRED_DRIVER_NOTICE);
         } else if (role === 'pasajero' && PASSENGER_NOTICES[ride.status]) {
+          // Vibra solo al cambiar de estado, no en cada actualización del mismo.
+          if (current?.status !== ride.status) hapticSuccess();
           setNotice(PASSENGER_NOTICES[ride.status]!);
         }
         return;

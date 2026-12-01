@@ -14,6 +14,7 @@ import { signUpPassenger, AuthUser } from '../services/auth';
 import { FormField } from '../components/FormField';
 import { AuthLayout } from '../components/brand/AuthLayout';
 import { PrimaryButton } from '../components/brand/PrimaryButton';
+import { SocialSignIn } from '../components/SocialSignIn';
 import { TermsCheckbox } from '../components/TermsCheckbox';
 import {
   IdentityErrors,
@@ -31,13 +32,15 @@ interface Props {
   onBack: () => void;
   /** Viene de entrar con Google/Facebook: no pide contraseña. */
   social?: SocialPrefill | null;
+  /** «Continuar con Google» sin cuenta todavía: se completa el perfil. */
+  onSocialSignUp: (prefill: SocialPrefill) => void;
 }
 
 interface FormErrors extends IdentityErrors {
   password?: string;
 }
 
-export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social }) => {
+export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social, onSocialSignUp }) => {
   const [identity, setIdentity] = useState<IdentityForm>(() => prefillIdentity(social));
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
@@ -91,6 +94,17 @@ export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social }) 
         <View style={styles.bonusBadge}>
           <Text style={styles.bonusText}>🎁 Recibirás 100 Fe al registrarte</Text>
         </View>
+
+        {/* Google primero: no necesita correo de verificación (en el stand todos comparten la misma red). */}
+        {!social && (
+          <SocialSignIn
+            providers={['google']}
+            continueLabel
+            dividerLabel="o regístrate con tu correo"
+            onUser={onSuccess}
+            onNeedsProfile={onSocialSignUp}
+          />
+        )}
 
         <IdentityFields form={identity} errors={errors} onChange={updateIdentity} emailLocked={!!social} />
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View, TouchableOpacity, Linking, TextInput, ActivityIndicator, Alert, Share } from 'react-native';
+import { Text, View, TouchableOpacity, Linking, TextInput, ActivityIndicator, Alert, Share, StyleProp, ViewStyle } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { theme, themed } from '../constants/theme';
 import { Icon } from './ui/Icon';
 import { Breathe, Celebrate } from './ui/Motion';
@@ -103,7 +104,7 @@ const PagoMovilConfirm: React.FC<{ ride: Ride; onReferenceSaved?: (reference: st
               accessibilityLabel="Número de referencia del Pago Móvil"
             />
             <TouchableOpacity style={styles.paySave} onPress={() => void save()} disabled={saving} accessibilityRole="button">
-              {saving ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={styles.btnTextDark}>Guardar</Text>}
+              {saving ? <ActivityIndicator color={theme.colors.onPrimary} /> : <Text style={styles.btnText}>Guardar</Text>}
             </TouchableOpacity>
           </View>
         </>
@@ -176,7 +177,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           title: '✅ ¡Viaje aceptado!',
           desc: isDriver 
             ? 'Has aceptado la carrera. Procede a buscar al pasajero.' 
-            : `${ride.driver_name} ha aceptado tu viaje y viene por ti.`,
+            : `${ride.driver_name || 'Tu conductor'} ha aceptado tu viaje y viene por ti.`,
           badgeColor: theme.colors.primary,
           step: 2
         };
@@ -264,10 +265,12 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Banner de Estado */}
-      <View style={[styles.headerBanner, { backgroundColor: details.badgeColor }]}>
-        <Text style={styles.bannerTitle}>{details.title}</Text>
-      </View>
+      {/* Banner de Estado: se funde en cada cambio */}
+      <Animated.View style={[styles.headerBanner, { backgroundColor: details.badgeColor, transitionProperty: 'backgroundColor', transitionDuration: 250 }]}>
+        <Animated.Text key={ride.status} entering={FadeIn.duration(220)} style={styles.bannerTitle}>
+          {details.title}
+        </Animated.Text>
+      </Animated.View>
 
       <View style={styles.body}>
         {ride.status === 'completado' ? <Celebrate /> : null}
@@ -277,10 +280,11 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         <View style={styles.progressRow}>
           {[1, 2, 3, 4, 5].map((step) => (
             <Breathe key={step} active={step === details.step && details.step < 5} style={styles.stepCell}>
-              <View
+              <Animated.View
                 style={[
                   styles.stepSegment,
-                  step <= details.step && { backgroundColor: details.badgeColor }
+                  step <= details.step && { backgroundColor: details.badgeColor },
+                  { transitionProperty: 'backgroundColor', transitionDuration: 300 },
                 ]}
               />
             </Breathe>
@@ -289,27 +293,28 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
 
         {/* Detalles del Viaje */}
         <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>🛫 Origen:</Text>
-            <Text style={styles.infoVal}>{placeName(ride.origin)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Destino:</Text>
-            <Text style={styles.infoVal}>{placeName(ride.destination)}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>💵 Tarifa:</Text>
-            <Text style={styles.fareVal}>
-              {formatUsd(ride.fare_amount)} USD{bcv ? ` · ${formatBs(ride.fare_amount, bcv)}` : ''}
-            </Text>
+          <View style={styles.routeRow}>
+            <View style={styles.stops}>
+              <View style={[styles.stopDot, { backgroundColor: theme.colors.primary }]} />
+              <View style={styles.stopRail} />
+              <View style={[styles.stopDot, { backgroundColor: theme.colors.secondary }]} />
+            </View>
+            <View style={styles.places}>
+              <Text style={styles.placeName} numberOfLines={1}>{placeName(ride.origin)}</Text>
+              <Text style={styles.placeName} numberOfLines={1}>{placeName(ride.destination)}</Text>
+            </View>
+            <View style={styles.fareBox}>
+              <Text style={styles.fareVal}>{formatUsd(ride.fare_amount)}</Text>
+              {bcv ? <Text style={styles.fareBs}>{formatBs(ride.fare_amount, bcv)}</Text> : null}
+            </View>
           </View>
           <View style={[styles.infoRow, hidePayment && { display: 'none' }]}>
-            <Text style={styles.infoLabel}>💳 Pago:</Text>
+            <Text style={styles.infoLabel}>Pago:</Text>
             <Text style={styles.infoVal}>
               {ride.payment_method === 'pago_movil' 
                 ? (ride.payment_reference ? `Pago Móvil (${ride.payment_reference})` : 'Pago Móvil')
                 : ride.payment_method === 'diamantes'
-                  ? 'Iones'
+                  ? 'Iones Li⁺'
                   : ride.payment_method === 'pase'
                     ? isDriver ? 'Pase de combo · cobras en iones' : 'Pase de combo'
                     : 'Efectivo'}
@@ -416,51 +421,21 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           <View style={styles.actionsBox}>
             {ride.status === 'solicitado' && (
               <View style={styles.driverButtonsRow}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.rowBtn, styles.btnSuccess]}
-                  onPress={() => handleStatusPress('aceptado')}
-                  disabled={statusBusy}
-                >
-                  <Text style={styles.btnTextWhite}>Aceptar carrera</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.rowBtn, styles.btnDanger]}
-                  onPress={() => handleStatusPress('rechazado')}
-                  disabled={statusBusy}
-                >
-                  <Text style={styles.btnTextWhite}>Rechazar</Text>
-                </TouchableOpacity>
+                <ActionButton label="Aceptar" color={theme.colors.success} containerStyle={styles.rowBtn} disabled={statusBusy} onPress={() => handleStatusPress('aceptado')} />
+                <ActionButton label="Rechazar" color={theme.colors.error} containerStyle={styles.rowBtn} disabled={statusBusy} onPress={() => handleStatusPress('rechazado')} />
               </View>
             )}
 
             {ride.status === 'aceptado' && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.btnPrimary]}
-                onPress={() => handleStatusPress('en_camino')}
-                disabled={statusBusy}
-              >
-                <Text style={styles.btnTextDark}>Voy en camino al punto</Text>
-              </TouchableOpacity>
+              <ActionButton label="Voy en camino" color={theme.colors.primary} disabled={statusBusy} onPress={() => handleStatusPress('en_camino')} />
             )}
 
             {ride.status === 'en_camino' && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.btnSecondary]}
-                onPress={() => handleStatusPress('en_curso')}
-                disabled={statusBusy}
-              >
-                <Text style={styles.btnTextWhite}>Pasajero a bordo: iniciar carrera</Text>
-              </TouchableOpacity>
+              <ActionButton label="Iniciar carrera" color={theme.colors.secondary} disabled={statusBusy} onPress={() => handleStatusPress('en_curso')} />
             )}
 
             {ride.status === 'en_curso' && (
-              <TouchableOpacity
-                style={[styles.actionBtn, styles.btnSuccess]}
-                onPress={() => handleStatusPress('completado')}
-                disabled={statusBusy}
-              >
-                <Text style={styles.btnTextWhite}>Finalizar carrera y cobrar</Text>
-              </TouchableOpacity>
+              <ActionButton label="Finalizar y cobrar" color={theme.colors.success} disabled={statusBusy} onPress={() => handleStatusPress('completado')} />
             )}
 
             {ride.status === 'completado' && (
@@ -471,11 +446,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
               </View>
             )}
 
-            {canCancel && (
-              <TouchableOpacity style={[styles.actionBtn, styles.btnOutline]} onPress={onCancel} disabled={statusBusy} accessibilityRole="button">
-                <Text style={styles.btnTextRed}>Cancelar viaje</Text>
-              </TouchableOpacity>
-            )}
+            {canCancel && <ActionButton label="Cancelar viaje" color={theme.colors.error} outline disabled={statusBusy} onPress={onCancel} />}
           </View>
         ) : (
           /* Acciones para el Pasajero */
@@ -488,17 +459,16 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
                   </Text>
                 </View>
               ) : (
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.btnGold]}
-                  onPress={onOpenReview}
-                >
-                  <Text style={styles.btnTextDark}>Calificar el viaje</Text>
-                </TouchableOpacity>
+                <ActionButton label="Calificar el viaje" color={theme.colors.gold} onPress={onOpenReview} />
               )
             ) : canCancel ? (
-              <TouchableOpacity style={[styles.actionBtn, styles.btnOutline]} onPress={onCancel} disabled={statusBusy} accessibilityRole="button">
-                <Text style={styles.btnTextRed}>{ride.status === 'solicitado' ? '✕ Cancelar solicitud' : '✕ Cancelar viaje'}</Text>
-              </TouchableOpacity>
+              <ActionButton
+                label={ride.status === 'solicitado' ? 'Cancelar solicitud' : 'Cancelar viaje'}
+                color={theme.colors.error}
+                outline
+                disabled={statusBusy}
+                onPress={onCancel}
+              />
             ) : ride.status === 'en_curso' ? (
               <Text style={styles.onboardHint}>Ya vas a bordo. Si hay un problema, llama al conductor o pídele que cancele el viaje.</Text>
             ) : null}
@@ -508,6 +478,28 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
     </View>
   );
 };
+
+/** Botón de acción del viaje: mismo alto y letra siempre; `outline` para cancelar. */
+const ActionButton: React.FC<{
+  label: string;
+  color: string;
+  onPress: () => void;
+  outline?: boolean;
+  disabled?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
+}> = ({ label, color, onPress, outline, disabled, containerStyle }) => (
+  <PressableScale
+    variant={outline ? 'plain' : 'solid'}
+    accent={color}
+    containerStyle={containerStyle}
+    style={[styles.actionBtn, outline ? [styles.btnOutline, { borderColor: color }] : { backgroundColor: color, backgroundImage: theme.fx.gloss }]}
+    onPress={onPress}
+    disabled={disabled}
+    accessibilityLabel={label}
+  >
+    <Text style={[styles.btnText, outline ? { color } : null]} numberOfLines={1}>{label}</Text>
+  </PressableScale>
+);
 
 const styles = themed(() => ({
   container: {
@@ -582,10 +574,51 @@ const styles = themed(() => ({
     fontSize: 12,
     marginTop: 4,
   },
+  routeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.cardBorder,
+  },
+  stops: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingVertical: 5,
+  },
+  stopDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  stopRail: {
+    flex: 1,
+    width: 2,
+    marginVertical: 2,
+    backgroundColor: theme.colors.cardBorder,
+  },
+  places: {
+    flex: 1,
+    gap: 12,
+  },
+  placeName: {
+    fontFamily: theme.fonts.bold,
+    fontSize: 14,
+    color: theme.colors.textPrimary,
+  },
+  fareBox: {
+    alignItems: 'flex-end',
+  },
   fareVal: {
     fontFamily: theme.fonts.bold,
     color: theme.colors.gold,
-    fontSize: 14,
+    fontSize: 20,
+  },
+  fareBs: {
+    fontFamily: theme.fonts.mono,
+    fontSize: 11,
+    color: theme.colors.textSecondary,
   },
   driverVal: {
     fontFamily: theme.fonts.bold,
@@ -778,39 +811,14 @@ const styles = themed(() => ({
     color: theme.colors.primary,
     fontSize: 13,
   },
-  btnSuccess: {
-    backgroundColor: theme.colors.success,
-  },
-  btnDanger: {
-    backgroundColor: theme.colors.error,
-  },
-  btnPrimary: {
-    backgroundColor: theme.colors.primary,
-  },
-  btnSecondary: {
-    backgroundColor: theme.colors.secondary,
-  },
-  btnGold: {
-    backgroundColor: theme.colors.gold,
-  },
   btnOutline: {
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: theme.colors.error,
   },
-  btnTextWhite: {
+  btnText: {
     fontFamily: theme.fonts.bold,
     color: theme.colors.onAccent,
-    fontSize: 16,
-  },
-  btnTextDark: {
-    fontFamily: theme.fonts.bold,
-    color: theme.colors.onAccent,
-    fontSize: 16,
-  },
-  btnTextRed: {
-    fontFamily: theme.fonts.bold,
-    color: theme.colors.error,
     fontSize: 16,
   },
   completedNotice: {
