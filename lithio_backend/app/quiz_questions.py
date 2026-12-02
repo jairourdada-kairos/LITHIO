@@ -41,7 +41,7 @@ NANOTECNOLOGIA = [
 INTELIGENCIA_ARTIFICIAL = [
     ("¿Qué es un LLM?",
      ["Un modelo de lenguaje entrenado con enormes cantidades de texto", "Un lenguaje de programación para robots", "Un tipo de memoria de computadora"], 0,
-     "LLM significa Large Language Model: aprende a predecir la siguiente palabra de un texto."),
+     "LLM significa Large Language Model: aprende a predecir el siguiente fragmento de texto (token)."),
     ("¿Qué es el aprendizaje supervisado?",
      ["Aprender con ejemplos que ya traen la respuesta correcta", "Aprender sin ningún dato", "Que una persona revise cada cálculo en vivo"], 0,
      "Por ejemplo, miles de fotos etiquetadas como «gato» o «perro»."),
@@ -89,13 +89,13 @@ OCEANOLOGIA = [
      "Cubre más superficie que todas las tierras emergidas juntas."),
     ("¿Qué causa principalmente las mareas?",
      ["La atracción gravitatoria de la Luna y del Sol", "Los vientos alisios", "Las corrientes de los ríos"], 0,
-     "La Luna, por estar más cerca, pesa más que el Sol en las mareas."),
+     "El Sol atrae más a la Tierra, pero la Luna está unas 390 veces más cerca: su efecto de marea es cerca del doble (NASA, NOAA)."),
     ("¿Qué estudia la oceanografía biológica?",
      ["La vida marina y sus ecosistemas", "Solo la forma de las olas", "La composición del fondo rocoso"], 0,
      "Incluye desde el plancton microscópico hasta las ballenas."),
     ("¿Qué es la salinidad del mar?",
      ["La cantidad de sales disueltas en el agua", "La temperatura del agua", "La profundidad del fondo"], 0,
-     "En promedio, el océano tiene unos 35 gramos de sal por cada litro."),
+     "En promedio, el agua de mar tiene unos 35 gramos de sales por cada kilogramo."),
     ("¿Qué ecosistema formado por pólipos abunda en el archipiélago de Los Roques?",
      ["Arrecifes de coral", "Glaciares marinos", "Desiertos de arena negra"], 0,
      "Los arrecifes protegen la costa y albergan gran parte de la vida marina."),
@@ -122,7 +122,7 @@ CIENCIA_DE_DATOS = [
      "Por eso los datos se separan en entrenamiento y prueba."),
     ("¿Qué es la mediana?",
      ["El valor central de los datos ordenados", "La suma de todos los datos", "El valor máximo"], 0,
-     "No la afectan los valores extremos, por eso se usa para sueldos y precios de vivienda."),
+     "Los valores extremos casi no la mueven, por eso se usa para sueldos y precios de vivienda."),
 ]
 
 FILOSOFIA = [
@@ -145,14 +145,14 @@ FILOSOFIA = [
      ["Ética", "Lógica", "Metafísica"], 0,
      "Es una de las ramas centrales del plan de estudios de cualquier carrera de filosofía."),
     ("¿Qué filósofo y educador fue el maestro de Simón Bolívar?",
-     ["Simón Rodríguez", "Andrés Bello", "Francisco de Miranda"], 0,
+     ["Simón Rodríguez", "José Antonio Páez", "Francisco de Miranda"], 0,
      "Simón Rodríguez firmaba con el seudónimo «Samuel Robinson»."),
 ]
 
 UNC = [
-    ("¿Cuántos años dura una carrera de pregrado en la UNC?",
-     ["4 años (8 semestres)", "3 años (6 semestres)", "6 años (12 semestres)"], 0,
-     "Las carreras de pregrado de la UNC tienen entre 180 y 191 unidades de crédito."),
+    ("¿Dentro de qué centro científico está la sede de la UNC, en Altos de Pipe?",
+     ["El IVIC", "La Universidad Central de Venezuela", "El Observatorio Cagigal"], 0,
+     "El IVIC nació en 1959 del instituto que fundó Humberto Fernández-Morán, el científico que da nombre a la UNC."),
     ("¿En qué estado queda la sede de la Universidad Nacional de las Ciencias?",
      ["Miranda", "Mérida", "Zulia"], 0,
      "Su sede está en la carretera Panamericana, en Altos de Pipe."),
@@ -233,7 +233,7 @@ MATEMATICAS = [
      "En una superficie plana siempre suman 180°."),
     ("¿Cuánto es 2 elevado a la 10?",
      ["100", "1.024", "512"], 1,
-     "Por eso un kilobyte se suele contar como 1.024 bytes."),
+     "Por eso 1.024 bytes forman un kibibyte (KiB); en el Sistema Internacional, un kilobyte son 1.000 bytes."),
     ("Una moto a 30 km/h, ¿cuánto tarda en recorrer 5 km?",
      ["10 minutos", "15 minutos", "20 minutos"], 0,
      "Tiempo = distancia ÷ velocidad: 5 ÷ 30 = 1/6 de hora."),
@@ -257,7 +257,7 @@ ENERGIA = [
      "Un bombillo de 10 W encendido 100 horas consume 1 kWh."),
     ("¿Cuál de estas fuentes de energía es renovable?",
      ["Solar", "Petróleo", "Carbón"], 0,
-     "La energía solar que llega a la Tierra en una hora supera lo que la humanidad usa en un año."),
+     "En cerca de hora y media llega a la Tierra tanta energía solar como la que la humanidad usa en un año (Departamento de Energía de EE. UU.)."),
     ("¿Cuánta energía se ahorra al reciclar una lata de aluminio?",
      ["Cerca del 95 %", "Nada", "Se gasta el doble"], 0,
      "El aluminio se puede reciclar una y otra vez sin perder calidad."),
@@ -284,7 +284,7 @@ SALUD = [
      "Es una de las formas más simples de evitar infecciones."),
     ("¿Qué efecto tiene el ejercicio regular sobre el estrés?",
      ["Lo reduce", "Siempre lo aumenta", "No tiene efecto"], 0,
-     "Caminar 30 minutos ya libera endorfinas que mejoran el ánimo."),
+     "La OMS recomienda al menos 150 minutos de actividad física moderada a la semana."),
 ]
 
 CULTURA = [

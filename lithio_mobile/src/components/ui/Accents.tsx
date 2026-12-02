@@ -37,10 +37,9 @@ export function ElementWatermark({ symbol, z, mass, color = theme.colors.primary
   );
 }
 
-/** Líneas visibles (nm) de los elementos de LITHIO, según el NIST Atomic Spectra Database. */
+/** Líneas visibles del litio neutro (nm, NIST Handbook of Basic Atomic Spectroscopic Data). */
 export const SPECTRA = {
   Li: [413.3, 460.3, 610.4, 670.8],
-  Fe: [404.6, 427.2, 430.8, 438.4, 440.5, 495.8, 527.0, 532.8],
 } as const;
 
 /** Color aproximado de una longitud de onda visible (380–750 nm). */
