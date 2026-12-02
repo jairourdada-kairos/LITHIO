@@ -225,7 +225,6 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
             >
               {/* Tres saldos iguales: Fe, iones y pases de combo. Suben con el contenido. */}
               <View style={styles.tiles}>
-                <ElementWatermark symbol="Fe" z={26} mass="55,845" color={theme.colors.gold} size={96} style={{ top: -34, right: -6 }} />
                 <View style={styles.tile} accessibilityLabel={`${points} Fe disponibles`}>
                   <Text style={[styles.tileValue, { color: theme.colors.gold }]}>{points}</Text>
                   <Text style={styles.tileLabel}>Fe</Text>
@@ -238,6 +237,10 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                   <Text style={[styles.tileValue, { color: theme.colors.primary }]}>{store?.ride_passes ?? 0}</Text>
                   <Text style={styles.tileLabel}>Pases</Text>
                 </View>
+              </View>
+              {/* Casilla del hierro detrás del título de combos (decoración) */}
+              <View style={{ height: 0, zIndex: -1 }}>
+                <ElementWatermark symbol="Fe" z={26} mass="55,845" color={theme.colors.gold} size={84} style={{ top: -4, right: 6 }} />
               </View>
               {(store.pass_packs ?? []).length > 0 ? (
                 <View style={styles.packChips}>
