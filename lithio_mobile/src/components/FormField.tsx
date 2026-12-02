@@ -11,6 +11,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, Platform, TextInputProps, StyleProp, ViewStyle } from 'react-native';
 import { theme, themed } from '../constants/theme';
+import { Icon } from './ui/Icon';
 
 interface Props extends Omit<TextInputProps, 'style'> {
   label: string;
@@ -35,9 +36,12 @@ export const FormField: React.FC<Props> = ({
   onFocus,
   onBlur,
   editable,
+  secureTextEntry,
   ...inputProps
 }) => {
   const [focused, setFocused] = useState(false);
+  // Contraseñas: el ojo muestra u oculta lo que se escribe.
+  const [revealed, setRevealed] = useState(false);
   const [hovered, setHovered] = useState(false);
   const locked = editable === false;
   return (
@@ -62,6 +66,7 @@ export const FormField: React.FC<Props> = ({
             focused ? { borderColor: accent, boxShadow: `${theme.glass.focusRing(accent)}, ${theme.glass.shadow}` } : null,
             error ? styles.inputError : null,
             locked ? styles.inputLocked : null,
+            secureTextEntry ? styles.inputWithEye : null,
           ]}
           placeholderTextColor={theme.colors.textMuted}
           autoCorrect={false}
@@ -76,7 +81,19 @@ export const FormField: React.FC<Props> = ({
             onBlur?.(event);
           }}
           {...inputProps}
+          secureTextEntry={secureTextEntry && !revealed}
         />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setRevealed((v) => !v)}
+            style={styles.eye}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          >
+            <Icon name={revealed ? 'eye-off-outline' : 'eye-outline'} size={20} color={revealed ? accent : theme.colors.textMuted} />
+          </Pressable>
+        ) : null}
       </Pressable>
     </View>
     {error ? (
@@ -112,6 +129,18 @@ const styles = themed(() => ({
   inputCell: {
     flex: 1,
     minWidth: 0, // Sin esto, en web el input no se encoge y desborda las filas de dos columnas
+  },
+  inputWithEye: {
+    paddingRight: 48,
+  },
+  eye: {
+    position: 'absolute',
+    right: 4,
+    top: 0,
+    bottom: 0,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     fontFamily: theme.fonts.regular,

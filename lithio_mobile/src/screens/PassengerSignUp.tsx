@@ -38,11 +38,13 @@ interface Props {
 
 interface FormErrors extends IdentityErrors {
   password?: string;
+  confirm?: string;
 }
 
 export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social, onSocialSignUp }) => {
   const [identity, setIdentity] = useState<IdentityForm>(() => prefillIdentity(social));
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -57,6 +59,7 @@ export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social, on
     const newErrors: FormErrors = { ...validateIdentity(identity) };
     const passwordError = social ? undefined : validatePassword(password);
     if (passwordError) newErrors.password = passwordError;
+    else if (!social && confirm !== password) newErrors.confirm = 'Las contraseñas no coinciden.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -122,6 +125,23 @@ export const PassengerSignUp: React.FC<Props> = ({ onSuccess, onBack, social, on
           autoComplete="new-password"
           textContentType="newPassword"
           error={errors.password}
+        />}
+
+        {!social && <FormField
+          label="Confirma tu contraseña"
+          required
+          value={confirm}
+          onChangeText={(value) => {
+            setConfirm(value);
+            setErrors((prev) => ({ ...prev, confirm: undefined }));
+          }}
+          placeholder="Escríbela otra vez"
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          error={errors.confirm}
+          hint={confirm && confirm === password ? 'Coinciden ✓' : undefined}
         />}
 
         <Text style={styles.requiredNote}>* Campos obligatorios</Text>

@@ -63,6 +63,7 @@ interface DriverForm {
 interface FormErrors extends IdentityErrors {
   age?: string;
   password?: string;
+  confirm?: string;
   plate?: string;
   license_number?: string;
   moto_year?: string;
@@ -70,6 +71,7 @@ interface FormErrors extends IdentityErrors {
 
 export const DriverSignUp: React.FC<Props> = ({ onSuccess, onBack, social }) => {
   const [step, setStep] = useState<1 | 2>(1);
+  const [confirm, setConfirm] = useState('');
   const [identity, setIdentity] = useState<IdentityForm>(() => prefillIdentity(social));
   const [form, setForm] = useState<DriverForm>({
     age: '',
@@ -111,6 +113,7 @@ export const DriverSignUp: React.FC<Props> = ({ onSuccess, onBack, social }) => 
     }
     const passwordError = social ? undefined : validatePassword(form.password);
     if (passwordError) newErrors.password = passwordError;
+    else if (!social && confirm !== form.password) newErrors.confirm = 'Las contraseñas no coinciden.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -215,6 +218,23 @@ export const DriverSignUp: React.FC<Props> = ({ onSuccess, onBack, social }) => 
         autoComplete="new-password"
         textContentType="newPassword"
         error={errors.password}
+      />}
+
+      {!social && <FormField
+        label="Confirma tu contraseña"
+        required
+        value={confirm}
+        onChangeText={(v) => {
+          setConfirm(v);
+          setErrors((prev) => ({ ...prev, confirm: undefined }));
+        }}
+        placeholder="Escríbela otra vez"
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete="new-password"
+        textContentType="newPassword"
+        error={errors.confirm}
+        hint={confirm && confirm === form.password ? 'Coinciden ✓' : undefined}
       />}
 
       <Text style={styles.requiredNote}>* Campos obligatorios</Text>
