@@ -12,8 +12,11 @@
  */
 
 
+import React from 'react';
 import { View, Text, StyleProp, ViewStyle } from 'react-native';
 import { theme, themed } from '../../constants/theme';
+import { shells } from '../../utils/elements';
+import { Icon, IconName } from './Icon';
 
 const hidden = { pointerEvents: 'none' as const, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
@@ -76,7 +79,86 @@ export function SpectrumLines({ lines, height = 3, style }: { lines: readonly nu
   );
 }
 
+/**
+ * ShellRings: modelo de capas de Bohr del elemento Z, con los electrones reales
+ * por capa (Li 2·1, Fe 2·8·14·2, Kr 2·8·18·8). Dibujo tenue de fondo.
+ */
+export function ShellRings({ z, size = 160, color = theme.colors.primary, style }: { z: number; size?: number; color?: string; style?: StyleProp<ViewStyle> }) {
+  const counts = shells(z);
+  const c = size / 2;
+  const dot = Math.max(4, size * 0.035);
+  return (
+    <View {...hidden} style={[{ position: 'absolute', width: size, height: size }, style]}>
+      <View style={{ position: 'absolute', left: c - size * 0.05, top: c - size * 0.05, width: size * 0.1, height: size * 0.1, borderRadius: size, backgroundColor: `${color}40` }} />
+      {counts.map((n, i) => {
+        const r = (c - dot) * ((i + 1) / counts.length);
+        return (
+          <React.Fragment key={i}>
+            <View style={{ position: 'absolute', left: c - r, top: c - r, width: r * 2, height: r * 2, borderRadius: r, borderWidth: 1, borderColor: `${color}2E` }} />
+            {Array.from({ length: n }, (_, j) => {
+              const a = (2 * Math.PI * j) / n - i * 0.9;
+              return (
+                <View key={j} style={{ position: 'absolute', left: c + r * Math.cos(a) - dot / 2, top: c + r * Math.sin(a) - dot / 2, width: dot, height: dot, borderRadius: dot, backgroundColor: `${color}66` }} />
+              );
+            })}
+          </React.Fragment>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Ícono de cada tema de la Reacción del día (los nombres vienen del backend). */
+const TOPIC_ICON: Record<string, IconName> = {
+  'Nanotecnología': 'cube-outline',
+  'Inteligencia artificial': 'bulb-outline',
+  'Ciberseguridad': 'shield-outline',
+  'Oceanología': 'droplet-outline',
+  'Ciencia de datos': 'bar-chart-outline',
+  'Filosofía': 'book-open-outline',
+  'UNC': 'award-outline',
+  'Seguridad vial': 'car-outline',
+  'Venezuela': 'map-outline',
+  'Matemáticas': 'hash-outline',
+  'Energía y ambiente': 'sun-outline',
+  'Salud': 'heart-outline',
+  'Arte y cultura': 'color-palette-outline',
+  'Finanzas': 'trending-up-outline',
+};
+
+/** Dibujo grande y tenue del tema, inclinado, para el fondo de la pregunta. */
+export function TopicGlyph({ topic, color = theme.colors.primary, size = 150, style }: { topic?: string | null; color?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const name: IconName = (topic && TOPIC_ICON[topic]) || 'atom';
+  return (
+    <View {...hidden} style={[styles.topicGlyph, style]}>
+      <Icon name={name} size={size} color={`${color}14`} />
+    </View>
+  );
+}
+
+/** Enlace químico: dos átomos que comparten un par de electrones (enlace covalente). */
+export function BondMotif({ color = theme.colors.primary, size = 180, style }: { color?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const atom = size * 0.42;
+  const dot = Math.max(5, size * 0.035);
+  return (
+    <View {...hidden} style={[{ position: 'absolute', width: size, height: atom }, style]}>
+      {[0, size - atom].map((left) => (
+        <View key={left} style={{ position: 'absolute', left, top: 0, width: atom, height: atom, borderRadius: atom, borderWidth: 1.5, borderColor: `${color}2E` }} />
+      ))}
+      {[-dot * 0.9, dot * 0.9].map((dy) => (
+        <View key={dy} style={{ position: 'absolute', left: size / 2 - dot / 2, top: atom / 2 - dot / 2 + dy, width: dot, height: dot, borderRadius: dot, backgroundColor: `${color}59` }} />
+      ))}
+    </View>
+  );
+}
+
 const styles = themed(() => ({
+  topicGlyph: {
+    position: 'absolute',
+    right: -24,
+    top: 40,
+    transform: [{ rotate: '-10deg' }],
+  },
   watermark: {
     position: 'absolute',
     right: -14,

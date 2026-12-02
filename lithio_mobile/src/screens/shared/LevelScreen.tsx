@@ -9,6 +9,7 @@ import Animated, { Easing, FadeInDown, ReduceMotion } from 'react-native-reanima
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ShellRings } from '../../components/ui/Accents';
 import { OrbitingElement } from '../../components/brand/OrbitingElement';
 import { ElementTile } from '../../components/brand/ElementTile';
 import { PressableScale } from '../../components/brand/PressableScale';
@@ -62,6 +63,7 @@ export const LevelScreen: React.FC<Props> = ({ level, accent, onBack, onOpenTabl
         </Animated.View>
 
         <Animated.View entering={enter(1)} style={styles.card}>
+          <ShellRings z={level.z} size={170} color={accent} style={{ right: -56, top: -56 }} />
           <Text style={styles.cardTitle}>¿Para qué sirven los niveles?</Text>
           {REASONS.map((reason) => (
             <View key={reason.icon} style={styles.reason}>
@@ -122,6 +124,7 @@ const styles = themed(() => ({
   },
   card: {
     padding: 18,
+    overflow: 'hidden',
     borderRadius: theme.radius.xl,
     backgroundColor: theme.colors.surface,
     boxShadow: theme.glass.shadow,

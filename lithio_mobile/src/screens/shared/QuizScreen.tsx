@@ -12,6 +12,7 @@ import { Icon } from '../../components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { TopicGlyph } from '../../components/ui/Accents';
 import { apiService, QuizToday } from '../../services/api';
 import { hapticError, hapticSuccess } from '../../services/haptics';
 
@@ -59,6 +60,7 @@ export const QuizScreen: React.FC<Props> = ({ accent, onBack, onAnswered }) => {
         <ActivityIndicator color={accent} style={{ marginTop: 48 }} />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}>
+          <TopicGlyph topic={quiz.topic} color={accent} />
           <View style={styles.flask}>
             <Icon name="droplet-outline" size={30} color={accent} />
             <Text style={styles.muted}>Acierta y gana <Text style={styles.gold}>+{quiz.reward} Fe</Text>. Una pregunta por día.</Text>

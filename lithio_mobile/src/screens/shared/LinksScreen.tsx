@@ -13,6 +13,7 @@ import { Icon } from '../../components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { BondMotif } from '../../components/ui/Accents';
 import { Avatar } from '../../components/ui/Avatar';
 import { ElementTile } from '../../components/brand/ElementTile';
 import { FormField } from '../../components/FormField';
@@ -100,6 +101,7 @@ export const LinksScreen: React.FC<Props> = ({ accent, onBack }) => {
 
   return (
     <View style={styles.root}>
+      <BondMotif color={accent} size={210} style={{ right: -40, bottom: 70 }} />
       <ScreenHeader title="Enlaces" onBack={onBack} />
       <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}

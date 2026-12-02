@@ -18,6 +18,7 @@ import {
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
+import { ShellRings, SpectrumLines, SPECTRA } from '../ui/Accents';
 import { LatticeBackground } from './LatticeBackground';
 import { LiSeal } from './LiSeal';
 
@@ -35,6 +36,8 @@ export const AuthLayout: React.FC<Props> = ({ title, subtitle, accent = theme.co
   return (
   <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <LatticeBackground />
+    <ShellRings z={3} size={230} color={accent} style={{ left: -80, bottom: -50 }} />
+    <SpectrumLines lines={SPECTRA.Li} height={3} />
     <ScrollView
       contentContainerStyle={[
         styles.scroll,

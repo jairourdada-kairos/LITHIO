@@ -13,6 +13,7 @@ import Animated, { Easing, FadeIn, ReduceMotion, ZoomIn } from 'react-native-rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../../constants/theme';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { ShellRings } from '../../components/ui/Accents';
 import { ElementTile } from '../../components/brand/ElementTile';
 import { apiService } from '../../services/api';
 import type { LevelElement } from '../../utils/elements';
@@ -111,6 +112,8 @@ export const LevelsTableScreen: React.FC<Props> = ({ accent, onBack }) => {
 
   return (
     <View style={styles.root}>
+      {/* Kriptón (Z = 36), la meta de la tabla: capas 2·8·18·8. */}
+      <ShellRings z={36} size={280} color={accent} style={{ right: -110, bottom: -70 }} />
       <ScreenHeader title="Tabla de niveles" onBack={onBack} />
       {!elements ? (
         error ? <Text style={styles.error}>{error}</Text> : <ActivityIndicator style={styles.loading} color={accent} />
