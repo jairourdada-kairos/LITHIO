@@ -10,8 +10,8 @@
  * favorito pide directo a ese conductor.
  */
 
-import React from 'react';
-import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, ScrollView, Pressable, RefreshControl, TextInput, Platform } from 'react-native';
 import { Icon, IconName } from '../../components/ui/Icon';
 import { Avatar } from '../../components/ui/Avatar';
 import { PulseRing } from '../../components/brand/PulseRing';
@@ -76,6 +76,9 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const enter = (index: number) =>
   FadeInDown.duration(320).delay(index * 50).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
+/** Texto para comparar: minúsculas y sin tildes. */
+const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
 export const PassengerHome: React.FC<Props> = ({
   user,
   summary,
@@ -105,6 +108,17 @@ export const PassengerHome: React.FC<Props> = ({
   const greetLabel = greeting().replace(/,$/, '');
   const firstName = user.name.split(' ')[0];
   const suggested = [...routes].sort((a, b) => Number(b.popular) - Number(a.popular)).slice(0, 2);
+  // Buscador «¿A dónde vas?»: filtra las rutas al escribir (sin tildes ni mayúsculas).
+  const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const matches = useMemo(() => {
+    const q = fold(query);
+    if (!q) return null;
+    return routes
+      .filter((r) => fold(`${r.origin} ${r.destination} ${placeName(r.origin)} ${placeName(r.destination)}`).includes(q))
+      .slice(0, 5);
+  }, [query, routes]);
+  const shown = matches ?? suggested;
   const diamonds = summary?.diamonds ?? 0;
   const points = summary?.points ?? user.points;
   const streak = summary?.streak;
@@ -287,8 +301,35 @@ export const PassengerHome: React.FC<Props> = ({
             </Text>
           </View>
         ) : null}
+        <View style={[styles.search, searchFocused && styles.searchFocused]}>
+          <Icon name="search-outline" size={19} color={searchFocused ? theme.colors.primary : theme.colors.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="¿A dónde vas? Busca tu ruta"
+            placeholderTextColor={theme.colors.textMuted}
+            style={styles.searchInput}
+            autoCorrect={false}
+            returnKeyType="search"
+            onSubmitEditing={() => (matches && matches.length === 1 ? onRequestTrip({ route: matches[0] }) : undefined)}
+            accessibilityLabel="Buscar ruta por origen o destino"
+          />
+          {query ? (
+            <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Borrar búsqueda">
+              <Icon name="close-circle" size={18} color={theme.colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+        {matches && matches.length === 0 ? (
+          <Pressable onPress={() => onRequestTrip()} style={styles.noMatch} accessibilityRole="button">
+            <Text style={styles.noMatchText}>No hay rutas con «{query.trim()}». </Text>
+            <Text style={styles.noMatchLink}>Ver todas</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.suggestions}>
-          {suggested.map((route, index) => (
+          {shown.map((route, index) => (
             <Pressable
               key={route.id}
               onPress={() => onRequestTrip({ route })}
@@ -723,6 +764,46 @@ const styles = themed(() => ({
     fontFamily: theme.fonts.bold,
     fontSize: 21,
     color: theme.colors.textPrimary,
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.colors.glassBorder,
+    backgroundColor: theme.colors.glassBgStrong,
+    marginTop: 4,
+  },
+  searchFocused: {
+    borderColor: theme.colors.primary,
+    boxShadow: theme.glass.focusRing(theme.colors.primary),
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: theme.fonts.regular,
+    fontSize: 15,
+    color: theme.colors.textPrimary,
+    paddingVertical: 10,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
+  },
+  noMatch: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  noMatchText: {
+    fontFamily: theme.fonts.regular,
+    fontSize: 13,
+    color: theme.colors.textSecondary,
+  },
+  noMatchLink: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 13,
+    color: theme.colors.primary,
   },
   suggestions: {
     marginTop: 14,

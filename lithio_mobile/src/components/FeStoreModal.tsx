@@ -17,6 +17,7 @@ import { PressableScale } from './brand/PressableScale';
 import { ScreenTitle, SectionLabel } from './ui/Decor';
 import { hapticSuccess } from '../services/haptics';
 import { Reveal, SkeletonCard } from './ui/Motion';
+import { ProgressTrack } from './ui/ProgressTrack';
 import { apiService, FeCombo, FeStore, GradeVoucher } from '../services/api';
 import { formatLi, formatShortDate } from '../services/rates';
 import { TAB_BAR_HEIGHT } from './nav/BottomTabBar';
@@ -113,6 +114,8 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
   };
 
   const diamonds = store?.diamonds ?? 0;
+  // Precio por viaje del combo más pequeño: contra él se calcula cuánto ahorra cada uno.
+  const baseUnit = Math.max(0, ...(store?.combos ?? []).map((c) => c.price / c.passes));
   const buyCombo = (combo: FeCombo) => {
     if (busy !== null) return;
     if (diamonds < combo.price) {
@@ -278,6 +281,12 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                             ? `Te faltan ${formatLi(combo.price - diamonds)}`
                             : `${formatLi(combo.price / combo.passes)} por viaje`}
                         </Text>
+                        {baseUnit > 0 && 1 - combo.price / combo.passes / baseUnit >= 0.05 ? (
+                          <View style={styles.saveChip}>
+                            <Icon name="trending-down-outline" size={12} color={theme.colors.success} />
+                            <Text style={styles.saveText}>Ahorras {Math.round((1 - combo.price / combo.passes / baseUnit) * 100)} %</Text>
+                          </View>
+                        ) : null}
                         <Text style={styles.comboValidity}>
                           Vigencia: {combo.valid_days === 30 ? '1 mes' : `${combo.valid_days} días`}
                         </Text>
@@ -307,6 +316,7 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
                       <Text style={styles.couponCost}>
                         {busy === `c${percent}` ? 'Canjeando…' : affordable ? `${cost} Fe` : `Faltan ${cost - points} Fe`}
                       </Text>
+                      {!affordable ? <ProgressTrack value={points / cost} /> : null}
                     </PressableScale>
                   );
                 })}
@@ -483,6 +493,22 @@ const styles = themed(() => ({
   comboCell: {
     flexGrow: 1,
     flexBasis: '45%',
+  },
+  saveChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 99,
+    backgroundColor: `${theme.colors.success}1F`,
+    marginTop: 4,
+  },
+  saveText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 11,
+    color: theme.colors.success,
   },
   comboBadge: {
     position: 'absolute',

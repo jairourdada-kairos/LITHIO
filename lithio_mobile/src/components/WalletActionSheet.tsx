@@ -11,6 +11,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, View, Text, Pressable, ScrollView, KeyboardAvoidingView, Platform, Alert, Image, Linking } from 'react-native';
 import { Icon, IconName } from './ui/Icon';
+import { ProgressTrack } from './ui/ProgressTrack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, themed } from '../constants/theme';
 import { FormField } from './FormField';
@@ -342,6 +343,7 @@ export const WalletActionSheet: React.FC<Props> = ({
                         <Text style={styles.optionTitle}>{item.title}</Text>
                         {item.description ? <Text style={styles.message}>{item.description}</Text> : null}
                         {!affordable ? <Text style={styles.missing}>Te faltan {formatLi(item.cost - balance)}</Text> : null}
+                        {!affordable ? <ProgressTrack value={balance / item.cost} color={theme.colors.secondary} /> : null}
                       </View>
                       <Text style={styles.cost}>{formatLi(item.cost)}</Text>
                     </Pressable>
