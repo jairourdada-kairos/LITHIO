@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { ElementWatermark } from '../../components/ui/Accents';
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native';
 import { Icon } from '../../components/ui/Icon';
 import { theme, themed } from '../../constants/theme';
@@ -124,6 +125,7 @@ export const DriverHome: React.FC<Props> = ({
         <Reveal index={1}>
         <View style={[styles.statusCard, online && { backgroundImage: theme.fx.tint(theme.colors.success), borderColor: `${theme.colors.success}40` }]}>
           <OrbitDecor color={online ? theme.colors.success : theme.colors.secondary} />
+          <ElementWatermark symbol="Li" z={3} mass="6,94" color={online ? theme.colors.success : theme.colors.secondary} size={104} />
           {/* Un brillo cruza la tarjeta al ponerse en línea (la key lo repite en cada cambio) */}
           <Sheen key={online ? 'on' : 'off'} delay={150} />
           <View style={styles.powerWrap}>

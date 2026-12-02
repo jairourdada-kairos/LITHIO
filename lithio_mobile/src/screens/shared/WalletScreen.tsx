@@ -12,6 +12,7 @@ import { theme, themed } from '../../constants/theme';
 import { PressableScale } from '../../components/brand/PressableScale';
 import { hapticSelect } from '../../services/haptics';
 import { EmptyState, IconChip, OrbitDecor, ScreenTitle, SectionLabel } from '../../components/ui/Decor';
+import { ElementWatermark, SPECTRA, SpectrumLines } from '../../components/ui/Accents';
 import { CountUp, Reveal, Sheen, SkeletonCard } from '../../components/ui/Motion';
 import { TAB_BAR_HEIGHT } from '../../components/nav/BottomTabBar';
 import { apiService, TopupMethod, WalletInfo, WalletTransaction } from '../../services/api';
@@ -129,6 +130,9 @@ export const WalletScreen: React.FC<Props> = ({ role, reloadKey, recharge }) => 
 
       <Reveal index={1} style={styles.balanceCard}>
         <OrbitDecor color={theme.colors.diamond} />
+        {/* Casilla del litio y sus líneas de emisión (670,8 nm: el rojo de su llama) */}
+        <ElementWatermark symbol="Li" z={3} mass="6,94" color={theme.colors.diamond} size={112} />
+        <SpectrumLines lines={SPECTRA.Li} />
         <Sheen />
         <Text style={styles.muted}>{role === 'conductor' ? 'Ganancias disponibles' : 'Saldo disponible'}</Text>
         <View style={styles.balanceRow}>

@@ -18,6 +18,7 @@ import { ScreenTitle, SectionLabel } from './ui/Decor';
 import { hapticSuccess } from '../services/haptics';
 import { Reveal, SkeletonCard } from './ui/Motion';
 import { ProgressTrack } from './ui/ProgressTrack';
+import { ElementWatermark } from './ui/Accents';
 import { apiService, FeCombo, FeStore, GradeVoucher } from '../services/api';
 import { formatLi, formatShortDate } from '../services/rates';
 import { TAB_BAR_HEIGHT } from './nav/BottomTabBar';
@@ -224,6 +225,7 @@ export const FeStoreModal: React.FC<Props> = ({ visible, onClose, onPointsChange
             >
               {/* Tres saldos iguales: Fe, iones y pases de combo. Suben con el contenido. */}
               <View style={styles.tiles}>
+                <ElementWatermark symbol="Fe" z={26} mass="55,845" color={theme.colors.gold} size={96} style={{ top: -34, right: -6 }} />
                 <View style={styles.tile} accessibilityLabel={`${points} Fe disponibles`}>
                   <Text style={[styles.tileValue, { color: theme.colors.gold }]}>{points}</Text>
                   <Text style={styles.tileLabel}>Fe</Text>
