@@ -19,6 +19,7 @@ import { PromptConfig, PromptSheet } from '../../components/ui/PromptSheet';
 import { AdminApplication, AdminVoucher, AdminWalletItem, apiService, VerificationStatus } from '../../services/api';
 import { RouteDraft, RouteFormSheet } from '../../components/admin/RouteFormSheet';
 import { formatBs, formatLi, formatUsd, useBcvRate } from '../../services/rates';
+import { requestWebAlertPermission } from '../../hooks/useAdminAlerts';
 import type { PresetRoute } from '../../types';
 
 type Section = 'drivers' | 'wallet' | 'vouchers' | 'routes';
@@ -37,6 +38,7 @@ const STATUS_LABEL: Record<VerificationStatus, string> = {
 
 // Siguiente paso de cada estado: texto del botón y estado al que avanza.
 const NEXT_STEP: Partial<Record<VerificationStatus, { label: string; status: VerificationStatus }>> = {
+  solicitud: { label: 'Aceptar solicitud', status: 'formulario' },
   pendiente: { label: 'Iniciar revisión', status: 'en_revision' },
   en_revision: { label: 'Citar inspección', status: 'inspeccion' },
   inspeccion: { label: 'Dar luz verde', status: 'aprobado' },
@@ -89,6 +91,8 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   }, [load]);
 
   const run = async (key: string, action: () => Promise<void>) => {
+    // Safari solo pide permiso tras un toque: se aprovecha la primera acción del admin.
+    requestWebAlertPermission();
     setBusyId(key);
     try {
       await action();
@@ -125,6 +129,13 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     }
     void run(`a${app.user_id}`, () => apiService.reviewDriverApplication(app.user_id, { status: next.status }));
   };
+
+  // Atajo para gente de confianza del equipo: activa al conductor sin esperar formulario ni inspección.
+  const approveNow = (app: AdminApplication) =>
+    Alert.alert('Aprobar ya', `${app.name} quedará activo como conductor sin pasar por formulario ni inspección. Úsalo solo con gente de confianza.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Aprobar ya', onPress: () => void run(`a${app.user_id}`, () => apiService.reviewDriverApplication(app.user_id, { status: 'aprobado' })) },
+    ]);
 
   const reject = (app: AdminApplication) =>
     setPrompt({
@@ -266,6 +277,11 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       </PressableScale>
                     ) : null}
                   </View>
+                  {app.status !== 'inspeccion' && app.status !== 'rechazado' ? (
+                    <Pressable onPress={() => approveNow(app)} disabled={busy} hitSlop={8} accessibilityRole="button" style={styles.approveNow}>
+                      <Text style={styles.approveNowText}>Aprobar ya como conductor</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               );
             })
@@ -578,6 +594,16 @@ const styles = themed(() => ({
   actions: {
     flexDirection: 'row',
     gap: 10,
+  },
+  approveNow: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  approveNowText: {
+    fontFamily: theme.fonts.semibold,
+    fontSize: 13,
+    color: theme.colors.secondary,
+    textDecorationLine: 'underline',
   },
   secondaryBtn: {
     height: 48,
