@@ -621,6 +621,7 @@ export const PassengerApp: React.FC<Props> = ({ user: initialUser, onSignOut, on
       default:
         return (
           <PassengerHome
+            onOpenDriverApplication={canDrive(user) ? undefined : () => setOverlay({ type: 'driver-apply' })}
             user={user}
             summary={summary}
             availableDrivers={summary ? totalAvailable : null}

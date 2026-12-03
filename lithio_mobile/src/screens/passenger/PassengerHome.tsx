@@ -20,6 +20,7 @@ import Animated, { Easing, FadeInDown, ReduceMotion } from 'react-native-reanima
 import { theme, themed } from '../../constants/theme';
 import { TopBar, greeting, greetingIcon } from '../../components/home/TopBar';
 import { PressableScale } from '../../components/brand/PressableScale';
+import { InspectionReminder } from '../../components/InspectionReminder';
 import { SectionLabel } from '../../components/ui/Decor';
 import { ElementTile } from '../../components/brand/ElementTile';
 import { MotoTrack, Sheen } from '../../components/ui/Motion';
@@ -59,6 +60,8 @@ interface Props {
   onOpenAbout: () => void;
   onProtectStreak: () => void;
   onRecharge?: (amount?: number) => void;
+  /** Solo para quien aún no conduce: abre su postulación (recordatorio de la cita). */
+  onOpenDriverApplication?: () => void;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -104,6 +107,7 @@ export const PassengerHome: React.FC<Props> = ({
   onOpenAbout,
   onProtectStreak,
   onRecharge,
+  onOpenDriverApplication,
 }) => {
   const greetLabel = greeting().replace(/,$/, '');
   const firstName = user.name.split(' ')[0];
@@ -168,6 +172,8 @@ export const PassengerHome: React.FC<Props> = ({
           </PressableScale>
         </Animated.View>
       ) : null}
+
+      {onOpenDriverApplication ? <InspectionReminder onPress={onOpenDriverApplication} /> : null}
 
       {activeRide ? (
         <Animated.View entering={enter(1)}>

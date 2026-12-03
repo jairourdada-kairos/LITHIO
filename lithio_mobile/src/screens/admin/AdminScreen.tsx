@@ -38,7 +38,9 @@ const STATUS_LABEL: Record<VerificationStatus, string> = {
 
 // Siguiente paso de cada estado: texto del botón y estado al que avanza.
 const NEXT_STEP: Partial<Record<VerificationStatus, { label: string; status: VerificationStatus }>> = {
-  solicitud: { label: 'Aceptar solicitud', status: 'formulario' },
+  // Ver la solicitud → citarlo (fecha y lugar) → revisar documentos y moto → luz verde.
+  solicitud: { label: 'Citar inspección', status: 'inspeccion' },
+  formulario: { label: 'Citar inspección', status: 'inspeccion' },
   pendiente: { label: 'Iniciar revisión', status: 'en_revision' },
   en_revision: { label: 'Citar inspección', status: 'inspeccion' },
   inspeccion: { label: 'Dar luz verde', status: 'aprobado' },
@@ -110,7 +112,7 @@ export const AdminScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     if (next.status === 'inspeccion') {
       setPrompt({
         title: 'Citar inspección',
-        message: `Indica cuándo y dónde revisarás la moto de ${app.name}. Lo verá en su postulación.`,
+        message: `Indica cuándo y dónde revisarás los documentos y la moto de ${app.name}. Le llega una notificación y lo verá en su inicio.`,
         label: 'Fecha y lugar',
         placeholder: 'Lunes 9:00 am, estacionamiento UNC',
         confirm: 'Citar inspección',
