@@ -75,7 +75,7 @@ export const LevelsTableScreen: React.FC<Props> = ({ accent, onBack }) => {
       <Animated.View
         key={z}
         // Los alcanzados se encienden en orden de número atómico.
-        entering={(element.unlocked ? ZoomIn.delay(150 + z * 45) : FadeIn.delay(80))
+        entering={(element.unlocked ? ZoomIn.delay(120 + z * 22) : FadeIn.delay(80))
           .duration(260)
           .easing(EASE_OUT)
           .reduceMotion(ReduceMotion.System)}
@@ -93,11 +93,17 @@ export const LevelsTableScreen: React.FC<Props> = ({ accent, onBack }) => {
             isSelected && { borderColor: theme.colors.textPrimary, borderWidth: 2 },
           ]}
         >
-          <Text style={[styles.cellZ, element.current && styles.onAccent]}>{z}</Text>
+          {/* Número arriba y símbolo debajo, en flujo: nunca se montan, y el tamaño
+              de letra del teléfono no los agranda porque la casilla es fija. */}
+          <Text allowFontScaling={false} numberOfLines={1} style={[styles.cellZ, { fontSize: size * 0.22, lineHeight: size * 0.26 }, element.current && styles.onAccent]}>
+            {z}
+          </Text>
           <Text
+            allowFontScaling={false}
+            numberOfLines={1}
             style={[
               styles.cellSymbol,
-              { fontSize: Math.max(11, size * 0.36) },
+              { fontSize: size * 0.38, lineHeight: size * 0.46 },
               !element.unlocked && styles.lockedText,
               element.current && styles.onAccent,
             ]}
@@ -137,7 +143,16 @@ export const LevelsTableScreen: React.FC<Props> = ({ accent, onBack }) => {
           </View>
 
           <Text style={styles.subTitle}>Metales de transición (período 4)</Text>
-          <View style={[styles.row, { gap }]}>{TRANSITION_ROW.map((z) => renderCell(z, transitionCell))}</View>
+          {/* En pantallas angostas, 10 casillas en fila quedan ilegibles: van en 2 filas de 5. */}
+          {transitionCell >= 36 ? (
+            <View style={[styles.row, { gap }]}>{TRANSITION_ROW.map((z) => renderCell(z, transitionCell))}</View>
+          ) : (
+            <View style={{ gap }}>
+              {[TRANSITION_ROW.slice(0, 5), TRANSITION_ROW.slice(5)].map((row, i) => (
+                <View key={i} style={[styles.row, { gap }]}>{row.map((z) => renderCell(z, mainCell))}</View>
+              ))}
+            </View>
+          )}
 
           {selected ? (
             <Animated.View key={selected.z} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={styles.detail}>
@@ -261,11 +276,9 @@ const styles = themed(() => ({
     borderColor: theme.colors.gold,
   },
   cellZ: {
-    position: 'absolute',
-    top: 2,
-    left: 4,
+    alignSelf: 'flex-start',
+    paddingLeft: 4,
     fontFamily: theme.fonts.mono,
-    fontSize: 11,
     color: theme.colors.textMuted,
   },
   cellSymbol: {

@@ -33,9 +33,9 @@ interface WatermarkProps {
 export function ElementWatermark({ symbol, z, mass, color = theme.colors.primary, size = 120, style }: WatermarkProps) {
   return (
     <View {...hidden} style={[styles.watermark, { width: size, height: size, borderColor: `${color}1F` }, style]}>
-      <Text style={[styles.wmZ, { color: `${color}40`, fontSize: size * 0.13 }]}>{z}</Text>
-      <Text style={[styles.wmSymbol, { color: `${color}24`, fontSize: size * 0.46, lineHeight: size * 0.52 }]}>{symbol}</Text>
-      <Text style={[styles.wmMass, { color: `${color}40`, fontSize: size * 0.11 }]}>{mass}</Text>
+      <Text allowFontScaling={false} style={[styles.wmZ, { color: `${color}40`, fontSize: size * 0.13 }]}>{z}</Text>
+      <Text allowFontScaling={false} style={[styles.wmSymbol, { color: `${color}24`, fontSize: size * 0.46, lineHeight: size * 0.52 }]}>{symbol}</Text>
+      <Text allowFontScaling={false} style={[styles.wmMass, { color: `${color}40`, fontSize: size * 0.11 }]}>{mass}</Text>
     </View>
   );
 }
