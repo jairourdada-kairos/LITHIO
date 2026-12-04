@@ -23,6 +23,7 @@ import { initApiBase } from './src/config/api';
 import { loadCachedTheme, refreshRemoteTheme } from './src/services/remoteTheme';
 import { dismissPushOffer, registerForPush, shouldOfferPush, syncPushIfGranted, unregisterPush } from './src/services/notifications';
 import { NotificationPrimer } from './src/components/NotificationPrimer';
+import { ResponsiveFrame } from './src/components/ResponsiveFrame';
 import { checkAppVersion } from './src/services/appVersion';
 import { applyUpdateOnStartup, downloadUpdateInBackground, restartWithUpdate } from './src/services/liveUpdates';
 import { UpdateRequiredScreen } from './src/screens/UpdateRequiredScreen';
@@ -339,6 +340,7 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
       <StatusBar
         barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'}
       />
+      <ResponsiveFrame>
       {renderScreen()}
       {session ? (
         <NotificationPrimer
@@ -355,6 +357,7 @@ function AppContent({ scheme, onThemeChanged }: { scheme: ColorScheme; onThemeCh
         />
       ) : null}
       <FeedbackHost />
+      </ResponsiveFrame>
     </View>
   );
 }

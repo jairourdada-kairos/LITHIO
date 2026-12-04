@@ -8,11 +8,12 @@
  */
 
 import React from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { useFrameDimensions } from '../ResponsiveFrame';
 import { theme, themed } from '../../constants/theme';
 
 export const LatticeBackground: React.FC = () => {
-  const { width } = useWindowDimensions();
+  const { width } = useFrameDimensions();
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">

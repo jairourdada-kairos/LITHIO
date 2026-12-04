@@ -7,7 +7,8 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { useFrameDimensions } from '../../components/ResponsiveFrame';
 import { Icon } from '../../components/ui/Icon';
 import Animated, { Easing, FadeIn, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,7 +37,7 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 export const LevelsTableScreen: React.FC<Props> = ({ accent, onBack }) => {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = useFrameDimensions();
   const [elements, setElements] = useState<LevelElement[] | null>(null);
   const [selectedZ, setSelectedZ] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
