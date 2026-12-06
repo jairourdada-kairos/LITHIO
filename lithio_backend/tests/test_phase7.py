@@ -749,3 +749,11 @@ def test_web_login_does_not_kick_the_phone_socket(client):
         client.post("/api/sessions?platform=web", headers=auth_headers(1))
         device.send_json({"type": "PING"})
         assert device.receive_json()["type"] == "PONG"
+
+
+def test_apk_redirects_to_external_url(client, monkeypatch):
+    from app import main as main_module
+    monkeypatch.setattr(main_module, "APK_URL", "https://example.com/LITHIO.apk")
+    response = client.get("/descargar/LITHIO.apk", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "https://example.com/LITHIO.apk"

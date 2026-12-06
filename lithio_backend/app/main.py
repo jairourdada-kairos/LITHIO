@@ -201,10 +201,15 @@ APK_NAME = "LITHIO.apk"
 # En la nube el APK vive en el disco permanente (/data/descarga/LITHIO.apk): el enlace
 # de Expo vence a los 14 días y el .apk no entra en la imagen de Docker.
 APK_PATH = os.getenv("APK_PATH", "").strip()
+# Si existe, el APK se descarga desde fuera (p. ej. GitHub Releases) y Railway no
+# paga el tráfico: el enlace de siempre solo redirige. Vacía = se sirve del disco.
+APK_URL = os.getenv("APK_URL", "").strip()
 
 
 @app.api_route(f"/descargar/{APK_NAME}", methods=["GET", "HEAD"], include_in_schema=False)
 def download_apk():
+    if APK_URL:
+        return RedirectResponse(url=APK_URL, status_code=302)
     candidates = [p for p in (APK_PATH, os.path.join(download_dir, APK_NAME)) if p]
     path = next((p for p in candidates if os.path.isfile(p)), None)
     if not path:
